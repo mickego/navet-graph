@@ -1,0 +1,29 @@
+# Creates a GitHub release named after the version in manifest.json, so HACS shows real version numbers.
+name: Release
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - custom_components/navet_graph/manifest.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release if this version has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(jq -r .version custom_components/navet_graph/manifest.json)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists"
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Navet Graph $VERSION" --generate-notes
+          fi
