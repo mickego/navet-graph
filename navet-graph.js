@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 /* ---------- grund: hjälpfunktioner, språk, teman, konfiguration ---------- */
-const VERSION = '1.6.1';
+const VERSION = '1.7.0';
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -243,7 +243,7 @@ const EN = {
   'Väderprognos 48 h': 'Weather forecast 48 h', 'Väderprognos': 'Weather forecast', 'Elkostnad per dag': 'Electricity cost per day', 'Elkostnad per månad': 'Electricity cost per month',
   'Lägsta temperatur': 'Low temperature', 'Nederbörd': 'Precipitation', 'Regnrisk': 'Rain probability', 'Vind': 'Wind', 'Byvind': 'Wind gust', 'Luftfuktighet': 'Humidity', 'Molnighet': 'Cloud cover', 'Lufttryck': 'Pressure', 'UV-index': 'UV index',
   'Prognosvärde': 'Forecast value', 'Prognostyp': 'Forecast type', 'Per timme': 'Hourly', 'Per dag': 'Daily', 'Två gånger per dag': 'Twice daily', 'Elkostnad (energimätare)': 'Electricity cost (energy meter)', 'Pris: entitet eller fast kr/kWh': 'Price: entity or fixed per kWh', 'Påslag per kWh (nät, skatt)': 'Extra per kWh (grid, tax)', 'Moms att lägga på (%)': 'VAT to add (%)',
-  'Händelser': 'Events', 'Visar i grafen när något hände: dörr öppnad, värme på, automation körd. Fungerar i linje-, yt- och stapeldiagram.': 'Shows in the chart when something happened: door opened, heating on, automation run. Works in line, area and bar charts.', 'Tillstånd': 'State', 'Lägg till händelse': 'Add event',
+  'Händelser': 'Events', 'Visar i grafen när något hände: dörr öppnad, värme på, automation körd. Fungerar i alla diagramtyper.': 'Shows when something happened: door opened, heating on, automation run. Works in every chart type.', 'I linje-, yt-, stapel-, punkt- och ljusstaksdiagram ritas de i grafen. I övriga visas en händelserad under diagrammet.': 'In line, area, bar, scatter and candlestick charts they are drawn in the chart. Others show an event strip below the chart.', 'Händelserad: timmar bakåt': 'Event strip: hours back', 'Tillstånd': 'State', 'Lägg till händelse': 'Add event',
   'Ölglas': 'Beer glass', 'Termometer': 'Thermometer', 'Trädgren': 'Tree branch', 'Batteri': 'Battery', 'Planta': 'Plant', 'Glödlampa': 'Light bulb', 'Vindkraftverk': 'Wind turbine', 'Egen bild': 'Own picture', 'Trädkarta': 'Treemap', 'Vattenfall': 'Waterfall', 'Målstapel': 'Bullet',
   'Bild': 'Image', 'Värde vid tomt/lägst': 'Value at empty/lowest', 'Värde vid fullt/högst': 'Value at full/highest', 'Rörelser': 'Motion', 'Fulla': 'Full', 'Lugna': 'Calm', 'Av': 'Off', 'Vid tryck': 'On tap', 'Visa information': 'Show info', 'Slå av/på': 'Toggle', 'Inget': 'Nothing', 'Dryck': 'Drink', 'Vänd skalan': 'Reverse scale', 'Lägst och högst kan vara en siffra eller en entitet.': 'Lowest and highest can be a number or an entity.', 'Min (siffra eller entitet)': 'Min (number or entity)', 'Max (siffra eller entitet)': 'Max (number or entity)', 'Rörelser och hastighet': 'Motion and speed', 'Varv/min vid lägsta värdet': 'RPM at lowest value', 'Varv/min vid högsta värdet': 'RPM at highest value', 'Animationsfart (%)': 'Animation speed (%)', 'Rörelsens styrka (%)': 'Movement strength (%)', 'Mängd bubblor (%)': 'Amount of bubbles (%)', 'Reaktion på nya värden (%)': 'Response to new values (%)', 'Snurra moturs': 'Spin counter-clockwise',
   'Ljus öl': 'Lager', 'Mörk öl': 'Dark ale', 'Vatten': 'Water', 'Läsk': 'Soda', 'Rödvin': 'Red wine', 'Mjölk': 'Milk', 'Kaffe': 'Coffee',
@@ -627,7 +627,9 @@ async function loadEvents(hass, cfg, win) {
       previous = raw;
     });
     if (open !== null) spans.push([open, end, String(want)]);
-    return { name: ev.name || hass.states[ev.entity]?.attributes?.friendly_name || ev.entity, color: ev.color || EVENT_COLORS[i % EVENT_COLORS.length], spans };
+    /* pågår fortfarande om sista perioden aldrig stängdes och tidsfönstret når fram till nu */
+    const active = !triggered && want !== undefined && open !== null && end >= Date.now() - MIN;
+    return { entity: ev.entity, active, name: ev.name || hass.states[ev.entity]?.attributes?.friendly_name || ev.entity, color: ev.color || EVENT_COLORS[i % EVENT_COLORS.length], spans };
   }));
 }
 /* ---------- ritning (ren SVG) ---------- */
@@ -1911,6 +1913,15 @@ svg{display:block;width:100%;overflow:visible;font-family:inherit;user-select:no
 .tip span.n{color:var(--ng-muted);margin-left:auto;padding-left:10px}
 .live{display:block;width:100%;cursor:pointer}
 .live[hidden]{display:none}
+.events:empty{display:none}
+.events{margin-top:8px;display:grid;grid-template-columns:minmax(0,auto) minmax(40px,1fr) auto;gap:5px 10px;align-items:center;font-size:11px;color:var(--ng-muted)}
+.events .row{display:contents;cursor:pointer}
+.events .n{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.events .track{position:relative;height:8px;border-radius:99px;background:var(--ng-grid);overflow:hidden}
+.events .track b{position:absolute;top:0;bottom:0;min-width:3px;border-radius:99px}
+.events .when{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.events .on{color:var(--ng-text);font-weight:700}
+.events .span{grid-column:1/-1;text-align:right;font-size:10px;opacity:.7}
 ha-card.alert{animation:alert 1.2s ease-in-out infinite}
 @keyframes alert{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0),inset 0 0 0 0 rgba(239,68,68,0)}50%{box-shadow:0 0 18px 2px rgba(239,68,68,.75),inset 0 0 0 2px #ef4444}}
 .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;color:var(--ng-muted);pointer-events:none}
@@ -1987,6 +1998,7 @@ class NavetGraphCard extends HTMLElement {
       const last = s.points[s.points.length - 1];
       if (!last || t > last.t) { s.points.push(p); changed = true; }
     }
+    if ((this._cfg.events || []).some((v) => v?.entity && hass.states[v.entity] !== old.states[v.entity])) reload = true;
     if (reload && !this._pending) this._pending = setTimeout(() => { this._pending = null; this._load(false); }, 15000);
     if (changed && !this._frame) this._frame = setTimeout(() => { this._frame = null; this._render(); }, 500);
   }
@@ -2021,13 +2033,18 @@ class NavetGraphCard extends HTMLElement {
       ${head ? `<div class="head">${c.icon ? `<ha-icon icon="${esc(c.icon)}"></ha-icon>` : ''}<div class="title">${esc(c.title || '')}</div>
         ${chips ? `<div class="chips">${chips}</div>` : ''}${c.show.menu ? `<button class="dots" title="${tr('Meny', uiLang(this._hass, c))}">⋮</button>` : ''}</div><div class="menu"></div>` : ''}
       <div class="values"></div><div class="plot"><svg></svg><canvas class="live" hidden></canvas><div class="tip"></div><div class="msg"></div><button class="zoom"></button></div>
-      <div class="legend"></div><div class="err"></div></ha-card>`;
+      <div class="legend"></div><div class="events"></div><div class="err"></div></ha-card>`;
     const $ = (q) => this.shadowRoot.querySelector(q);
     this._card = $('ha-card'); this._plot = $('.plot'); this._svg = $('svg'); this._tip = $('.tip'); this._msg = $('.msg');
     this._values = $('.values'); this._legend = $('.legend'); this._menu = $('.menu'); this._zoomBtn = $('.zoom'); this._err = $('.err');
     this._animate = c.animate !== false;
     this._scene?.stop(); this._scene?.io?.disconnect(); this._scene = null;
     this._canvas = $('canvas');
+    this._strip = $('.events');
+    this._strip.addEventListener('click', (ev) => {
+      const id = ev.target.closest('[data-ev]')?.dataset.ev;
+      if (id && c.click_opens_more_info !== false) this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: id }, bubbles: true, composed: true }));
+    });
     this._canvas.addEventListener('click', (ev) => this._tap(ev));
     this._ro?.disconnect(); this._ro?.observe(this._plot);
 
@@ -2209,11 +2226,12 @@ class NavetGraphCard extends HTMLElement {
       const shift = cfg.compare && CARTESIAN.includes(cfg.chart_type) ? (cfg.compare === true || cfg.compare === 'previous' ? win.end - win.start : dur(cfg.compare)) : 0;
       const [series, prev, events] = await Promise.all([
         loadSeries(this._hass, cfg, win), shift ? loadSeries(this._hass, cfg, win, shift) : null,
-        CARTESIAN.includes(cfg.chart_type) ? loadEvents(this._hass, cfg, win).catch(() => []) : [],
+        loadEvents(this._hass, cfg, this._eventWindow(cfg, win)).catch(() => []),
       ]);
       if (seq !== this._seq) return;
       this._series = series;
       this._events = events;
+      this._eventWin = this._eventWindow(cfg, win);
       this._win = win;
       this._prevSeries = prev ? prev.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, t: p.t + shift })) })) : null;
       this._loadError = '';
@@ -2224,6 +2242,29 @@ class NavetGraphCard extends HTMLElement {
       this._win = this._win || timeWindow(cfg, this._range);
     }
     this._render();
+  }
+
+  /* diagram över tid använder kortets period; övriga visar minst ett dygn (eller events_hours) */
+  _eventWindow(cfg, win) {
+    if (CARTESIAN.includes(cfg.chart_type)) return win;
+    const hours = toNum(cfg.events_hours);
+    if (hours > 0 && !this._range) return { start: Date.now() - hours * HOUR, end: Date.now() };
+    const end = Math.min(win.end, Date.now());
+    return end - win.start >= 23 * HOUR || this._range ? { start: win.start, end } : { start: end - DAY, end };
+  }
+
+  /* händelserad under diagram som saknar egen tidsaxel för händelser */
+  _renderEventStrip(type) {
+    const list = CARTESIAN.includes(type) ? [] : this._events || [];
+    if (!list.length) { this._strip.innerHTML = ''; return; }
+    const { start, end } = this._eventWin, len = end - start || 1, en = this._lang() === 'en';
+    const when = (t) => new Date(t).toLocaleString(this._locale(), end - t < DAY ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
+    this._strip.innerHTML = list.map((v) => {
+      const last = v.spans[v.spans.length - 1];
+      const marks = v.spans.map(([a, b]) => `<b style="left:${f1(clamp((a - start) / len, 0, 0.99) * 100)}%;width:${f1(clamp((b - a) / len, 0, 1) * 100)}%;background:${esc(v.color)}"></b>`).join('');
+      const text = v.active ? (en ? 'Active now' : 'Aktiv nu') : last ? when(last[1]) : '–';
+      return `<div class="row" data-ev="${esc(v.entity)}"><span class="n"><i class="dot" style="background:${esc(v.color)}"></i>${esc(v.name)}${v.spans.length > 1 ? ` (${v.spans.length})` : ''}</span><span class="track">${marks}</span><span class="when${v.active ? ' on' : ''}">${esc(text)}</span></div>`;
+    }).join('') + `<div class="span">${en ? 'Events, last' : 'Händelser, senaste'} ${len > 48 * HOUR ? `${Math.round(len / DAY)} ${en ? 'days' : 'dygn'}` : `${Math.round(len / HOUR)} h`}</div>`;
   }
 
   _theme() {
@@ -2317,6 +2358,7 @@ class NavetGraphCard extends HTMLElement {
     this._msg.textContent = this._series.length === 0 && !this._loadError ? tr('Lägg till en entitet i editorn', this._lang()) : has ? '' : L.nodata;
 
     this._checkAlert();
+    this._renderEventStrip(type);
     const live = LIVE_TYPES.includes(type);
     this._canvas.hidden = !live;
     this._svg.style.display = live ? 'none' : '';
@@ -2337,7 +2379,7 @@ class NavetGraphCard extends HTMLElement {
       };
       try {
         if (type === 'stat') {
-          out = drawCartesian({ ...ctx, cfg: { ...cfg, chart_type: 'sparkline', thresholds: cfg.thresholds } });
+          out = drawCartesian({ ...ctx, events: [], cfg: { ...cfg, chart_type: 'sparkline', thresholds: cfg.thresholds } });
           out.hover = out.hover && { ...out.hover };
         } else out = RENDER[type](ctx);
       } catch (err) { this._errors.push(err.message); }
@@ -2558,7 +2600,7 @@ class NavetGraphEditor extends HTMLElement {
 
   _eventTab() {
     const list = this._c.events || [];
-    return `<p class="hint">Visar i grafen när något hände: dörr öppnad, värme på, automation körd. Fungerar i linje-, yt- och stapeldiagram.</p>
+    return `<p class="hint">Visar i grafen när något hände: dörr öppnad, värme på, automation körd. Fungerar i alla diagramtyper.</p><p class="hint">I linje-, yt-, stapel-, punkt- och ljusstaksdiagram ritas de i grafen. I övriga visas en händelserad under diagrammet.</p>${CARTESIAN.includes(this._c.chart_type) ? '' : `<div class="grid" style="margin-bottom:10px">${this._field('Händelserad: timmar bakåt', 'events_hours', 'number', null, '24')}</div>`}
     ${list.map((v, i) => `<div class="ent"><div class="body" style="padding-top:10px"><div class="grid">
       ${this._field('Entitet', `events.${i}.entity`, 'text', true)}${this._field('Namn', `events.${i}.name`)}
       ${this._field('Tillstånd', `events.${i}.state`, 'text', null, 'on')}${this._field('Attribut', `events.${i}.attribute`, 'text', null, 'hvac_action')}
@@ -2634,7 +2676,7 @@ class NavetGraphEditor extends HTMLElement {
       const [, conf, series] = PRESETS[Number(el.dataset.preset)];
       const { type, entities } = this._c;
       /* behåll kortets placering och synlighet */
-      const keep = Object.fromEntries(['grid_options', 'layout_options', 'view_layout', 'visibility', 'events', 'currency', 'visual', 'alert_above', 'alert_below', 'motion', 'rpm_min', 'rpm_max', 'spin_reverse', 'anim_speed', 'anim_strength', 'anim_bubbles', 'anim_response'].filter((k) => this._c[k] !== undefined).map((k) => [k, this._c[k]]));
+      const keep = Object.fromEntries(['grid_options', 'layout_options', 'view_layout', 'visibility', 'events', 'events_hours', 'currency', 'visual', 'alert_above', 'alert_below', 'motion', 'rpm_min', 'rpm_max', 'spin_reverse', 'anim_speed', 'anim_strength', 'anim_bubbles', 'anim_response'].filter((k) => this._c[k] !== undefined).map((k) => [k, this._c[k]]));
       const list = entities.length ? entities : [{}];
       const language = this._c.language;
       this._c = { type, ...keep, ...(language ? { language } : {}), ...clone(conf), entities: list.map((e) => {
@@ -3403,7 +3445,8 @@ entities:
     price_vat: 0                # 25 om priserna är utan moms`)}
 <p>Priset tas ur långtidsstatistik, annars ur historiken. Timmar utan pris räknas inte med, och kortet säger hur många. Momsen läggs på både pris och påslag.</p>`],
     ['Händelser', `
-<p>Visar i linje-, yt- och stapeldiagram när något hände. Lägg till under fliken <b>Händelser</b>.</p>
+<p>Visar när något hände, i <b>alla diagramtyper</b>. Lägg till under fliken <b>Händelser</b>.</p>
+<p>I linje-, yt-, stapel-, punkt- och ljusstaksdiagram ritas händelserna i grafen. I övriga visas en <b>händelserad</b> under diagrammet med när de inträffade, antal och om de är aktiva nu. Den visar minst det senaste dygnet; ändra med <code>events_hours</code>. Tryck på en rad för mer information.</p>
 ${gCode(`events:
   - { entity: binary_sensor.ytterdorr, name: Dörr }
   - { entity: climate.varmepump, attribute: hvac_action, state: heating }
@@ -3583,7 +3626,8 @@ entities:
     price_vat: 0                # 25 if prices exclude VAT`)}
 <p>The price comes from long-term statistics, otherwise from history. Hours without a price are left out and the card says how many. VAT applies to both price and extra.</p>`],
     ['Events', `
-<p>Shows in line, area and bar charts when something happened. Add on the <b>Events</b> tab.</p>
+<p>Shows when something happened, in <b>every chart type</b>. Add on the <b>Events</b> tab.</p>
+<p>In line, area, bar, scatter and candlestick charts events are drawn in the chart. Other types show an <b>event strip</b> below, with when they happened, how many and whether they are active now. It covers at least the last 24 hours; change it with <code>events_hours</code>. Tap a row for more information.</p>
 ${gCode(`events:
   - { entity: binary_sensor.front_door, name: Door }
   - { entity: climate.heat_pump, attribute: hvac_action, state: heating }

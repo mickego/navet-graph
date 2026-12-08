@@ -12,7 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 DOMAIN = "navet_graph"
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 BASE = "/navet_graph_files"
 URL = f"{BASE}/navet-graph.js?v={VERSION}"
 PANEL = "navet-graph"

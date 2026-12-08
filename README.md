@@ -1,4 +1,4 @@
-# Navet Graph 1.6.1
+# Navet Graph 1.7.0
 
 Eget diagramkort för Home Assistant. 32 diagramtyper, 12 teman, visuell editor på svenska, inga beroenden.
 
@@ -19,6 +19,9 @@ Eget diagramkort för Home Assistant. 32 diagramtyper, 12 teman, visuell editor 
 Svenska och engelska. Följer Home Assistants språk. Kan väljas på Navet Graph-sidan (per webbläsare) eller per kort med `language: en`.
 
 **English:** copy `custom_components/navet_graph` to `/config/custom_components/`, restart, add the **Navet Graph** integration, reload the browser. Open **Navet Graph** in the sidebar.
+
+## Nytt i 1.7: händelser överallt
+Händelser fungerar i alla diagramtyper. Diagram utan egen händelsemarkering får en händelserad under sig (`events_hours` styr hur långt bakåt, standard minst 24).
 
 ## Nytt i 1.6: entiteter som gränser
 `min`, `max`, `target`, `alert_above` och `alert_below` kan vara en siffra, en entitet (`sensor.x`) eller ett attribut (`climate.x.max_temp`).
