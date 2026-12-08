@@ -1,179 +1,138 @@
-# Navet Graph 1.7.0
+# Navet Graph
 
-Eget diagramkort för Home Assistant. 32 diagramtyper, 12 teman, visuell editor på svenska, inga beroenden.
+Modern, animated charts for Home Assistant: a custom integration with a dashboard card, a visual editor and its own sidebar page. A fresh alternative if you are looking to replace the ApexCharts card.
 
-**Fullständig guide (svenska och engelska):** Navet Graph i sidomenyn → fliken **Guide**.
+[Svenska](README.sv.md)
 
-## Installera (rekommenderat)
-1. Kopiera mappen `custom_components/navet_graph` till `/config/custom_components/` (t.ex. med Samba eller File editor).
-2. Starta om Home Assistant.
-3. Inställningar → Enheter och tjänster → Lägg till integration → **Navet Graph**.
-4. Ladda om webbläsaren (Ctrl+F5). I appen: stäng och öppna den igen.
-5. Redigera en dashboard → Lägg till kort → **Navet Graph**.
+![Data charts](docs/charts.png)
 
-## Lägga till grafer
-- **Sidomenyn → Navet Graph:** välj diagram, ställ in, tryck "Lägg till på dashboard".
-- **Från en dashboard:** Lägg till kort → sök "Navet". Varje diagramtyp är ett eget kort.
+![Living charts](docs/living.png)
 
-## Språk / Language
-Svenska och engelska. Följer Home Assistants språk. Kan väljas på Navet Graph-sidan (per webbläsare) eller per kort med `language: en`.
+*Screenshots show sample data.*
 
-**English:** copy `custom_components/navet_graph` to `/config/custom_components/`, restart, add the **Navet Graph** integration, reload the browser. Open **Navet Graph** in the sidebar.
+## Features
 
-## Nytt i 1.7: händelser överallt
-Händelser fungerar i alla diagramtyper. Diagram utan egen händelsemarkering får en händelserad under sig (`events_hours` styr hur långt bakåt, standard minst 24).
+- **32 chart types** and **12 themes**
+- **Visual editor**, no YAML required. Every chart type also appears as its own card in the card picker
+- **Living charts:** beer glass, thermometer, tree branch, battery, plant, light bulb, wind turbine and your own picture
+- **Your own pictures**, uploaded or created with Google Gemini (optional), animated by the card
+- **Weather forecasts**, **electricity cost**, **events** and **alarms** with phone notifications
+- Limits (`min`, `max`, `target`, alerts) can be numbers **or entities**
+- English and Swedish, with a **built-in guide**
+- No external JavaScript dependencies
 
-## Nytt i 1.6: entiteter som gränser
-`min`, `max`, `target`, `alert_above` och `alert_below` kan vara en siffra, en entitet (`sensor.x`) eller ett attribut (`climate.x.max_temp`).
+## Installation
 
-## Nytt i 1.4: styr rörelserna
+### HACS (recommended)
 
-Under fliken **Bild**, rubriken **Rörelser och hastighet** (levande diagramtyper):
+1. HACS → ⋮ → **Custom repositories** → add this repository as type **Integration**.
+2. Download **Navet Graph** and restart Home Assistant.
+3. **Settings → Devices & services → Add integration → Navet Graph**.
+4. Hard-refresh the browser (Ctrl+F5), or close and reopen the app.
 
-| YAML | Betydelse | Standard |
-|---|---|---|
-| `rpm_min` | Varv/min strax över lägsta värdet | 0 |
-| `rpm_max` | Varv/min vid högsta värdet (högst 1500) | vindsnurra 62, egen bild 76 |
-| `spin_reverse` | Snurra moturs | false |
-| `anim_speed` | Fart på vågor, bubblor och gungning (%) | 100 |
-| `anim_strength` | Hur stora rörelserna är (%) | 100 |
-| `anim_bubbles` | Mängd bubblor (%) | 100 |
-| `anim_response` | Hur snabbt kortet följer ett nytt värde (%) | 100 |
+### Manual
 
-Vid lägsta värdet står rotorn alltid stilla. För en `fan`-entitet: sätt seriens attribut till `percentage`.
+Copy `custom_components/navet_graph` to `/config/custom_components/`, restart, then follow steps 3 and 4 above.
 
-## Nytt i 1.3
-**Levande diagram:** ölglas (11 drycker), termometer, trädgren, batteri, planta, glödlampa, vindkraftverk och egen bild.
-**Datadiagram:** trädkarta, vattenfall, målstapel.
-**Funktioner:** larmeffekt, tryck för att slå av/på, "Testa värde" i byggaren.
+### Card only (no sidebar page)
+
+Copy `navet-graph.js` to `/config/www/` and add `/local/navet-graph.js` as a JavaScript module resource. Use either this or the integration, not both.
+
+## Getting started
+
+- **Sidebar → Navet Graph:** pick a chart, set it up and press **Add to dashboard**.
+- **From a dashboard:** Add card → search **Navet**.
+- **Full documentation:** Navet Graph in the sidebar → **Guide** tab. The sidebar page is for administrators.
+
+## Chart types
+
+| Group | Types (`chart_type`) |
+|---|---|
+| Over time | `line` `area` `bar` `scatter` `candle` `sparkline` `stat` |
+| Current value | `gauge` `rings` `tank` `radar` `bullet` |
+| Distribution | `pie` `donut` `rose` `ranking` `treemap` `waterfall` |
+| Patterns | `heatmap` `calendar` `clock` `timeline` `histogram` `xy` |
+| Living | `glass` `thermometer` `branch` `battery` `plant` `bulb` `windmill` `picture` |
+
+Themes (`theme`): `auto` `aurora` `neon` `glass` `midnight` `sunset` `ocean` `forest` `retro` `ovako` (Steel) `paper` `mono`
+
+## Examples
 
 ```yaml
+# Temperature with range buttons
 type: custom:navet-graph-card
-chart_type: glass
-liquid: beer
-min: 0
-max: 100
-entities: [sensor.din_sensor]
-```
-
-### Egna bilder och Gemini
-Välj diagramtypen **Egen bild** och öppna fliken **Bild**.
-1. Välj motiv. Prompten visas och kan ändras innan den skickas.
-2. Fyll i din API-nyckel och tryck **Skapa bild**.
-3. Justera vridpunkt eller fyllområde så att det passar just din bild. Använd "Testa värde".
-
-Gemini ger stillbilder. Animationen görs av kortet. Enfärgad bakgrund tas bort automatiskt.
-Du kan även ladda upp egna bilder, t.ex. skapade i Gemini-appen.
-
-## Nytt i 1.2
-
-### Väderprognos
-Välj en `weather.`-entitet som serie (eller mallen "Väderprognos 48 h", eller kortet "Navet: Väderprognos").
-```yaml
-type: custom:navet-graph-card
-entities:
-  - { entity: weather.hemma, forecast: temperature }
-  - { entity: weather.hemma, forecast: precipitation, type: bar, axis: right }
-```
-
-### Elkostnad
-Energimätare (kWh, med långtidsstatistik) gånger pris, timme för timme.
-```yaml
-type: custom:navet-graph-card
-chart_type: bar
-period: day
-hours_to_show: 336
-entities:
-  - entity: sensor.husets_energi
-    price: sensor.ditt_elpris   # eller ett fast pris, t.ex. 1.25
-    price_add: 0.75             # nät och skatt, kr/kWh
-    price_vat: 0                # 25 om priserna är utan moms
-```
-- Priset läses ur långtidsstatistik, annars ur historiken. Historiken sparas normalt 10 dagar.
-- Timmar utan pris räknas inte med, och kortet visar hur många de är.
-- `price_vat` läggs på både pris och påslag.
-- Prisenheter i öre/kWh och /MWh räknas om till kr/kWh.
-
-### Händelser
-Fliken Händelser i editorn, eller:
-```yaml
-events:
-  - { entity: binary_sensor.ytterdorr, name: Dörr }
-  - { entity: climate.varmepump, attribute: hvac_action, state: heating }
-  - { entity: automation.kvallsbelysning }
-```
-
-### Redigera kort
-Navet Graph i sidomenyn → Mina kort.
-
-### Larm
-Navet Graph → Larm. Skapar en vanlig automation (kräver `automation: !include automations.yaml`, vilket är standard).
-Larmet går när värdet passerar gränsen, inte om det redan ligger över när du skapar det.
-
-## Uppgradera
-Skriv över mappen, starta om Home Assistant och ladda om webbläsaren. Dina befintliga kort fungerar som förut.
-
-## Alternativ: bara kortet (utan sidan i sidomenyn)
-Lägg `navet-graph.js` i `/config/www/` och lägg till resursen `/local/navet-graph.js` som JavaScript-modul.
-Använd ett av sätten, inte båda.
-
-## Flytta från ApexCharts
-Byt `type: custom:apexcharts-card` till `type: custom:navet-graph-card`.
-
-Det som översätts: `series`, `graph_span`, `header.title`, `span.start`, `group_by`, `type: column/line/area`,
-`curve`, `stroke_width`, `transform`, `invert`, `statistics`, `now`, `yaxis` min/max, `data_generator`.
-
-Det som **inte** stöds: `apex_config`, `color_threshold`, `offset`, `experimental`, `all_series_config`.
-`data_generator` får `entity, start, end, hass` men inte `moment`.
-Ska du redigera ett gammalt kort i den visuella editorn skrivs YAML om till Navet Graphs format. Spara en kopia först.
-
-## Exempel
-
-```yaml
-# Elpris idag och imorgon (sensor med attributen raw_today / raw_tomorrow)
-type: custom:navet-graph-card
-title: Elpris
-chart_type: bar
-span: today_tomorrow
-color_by_threshold: true
-thresholds:
-  - { value: -100, color: '#22c55e' }
-  - { value: 1, color: '#eab308' }
-  - { value: 2, color: '#ef4444' }
-show: { now_line: true, dim_past: true, min_max: true }
-entities:
-  - entity: sensor.ditt_elpris
-    data_attribute: [raw_today, raw_tomorrow]
-```
-
-```yaml
-# Temperatur med periodknappar
-type: custom:navet-graph-card
-title: Temperatur
+title: Temperature
 chart_type: area
 theme: aurora
 hours_to_show: 48
 show: { ranges: true, min_max: true, sun: true, stats: true }
 entities:
-  - sensor.inne
-  - entity: sensor.ute
-  - entity: sensor.luftfuktighet
+  - sensor.indoor
+  - sensor.outdoor
+  - entity: sensor.humidity
     type: line
     axis: right
 ```
 
 ```yaml
-# Netto: sol minus förbrukning, jämfört med igår
+# Weather forecast
 type: custom:navet-graph-card
-span: today
-compare: 24h
 entities:
-  - name: Netto
-    unit: W
-    formula: sol - hus
-    vars: { sol: sensor.solceller, hus: sensor.husets_effekt }
+  - { entity: weather.home, forecast: temperature }
+  - { entity: weather.home, forecast: precipitation, type: bar, axis: right }
 ```
 
-## Värden
-- `chart_type`: line, area, bar, scatter, candle, sparkline, stat, gauge, rings, tank, pie, donut, rose, radar, ranking, heatmap, calendar, clock, timeline, histogram, xy, glass, thermometer, branch, battery, plant, bulb, windmill, picture, treemap, waterfall, bullet
-- `theme`: auto, aurora, neon, glass, midnight, sunset, ocean, forest, retro, ovako, paper, mono
+```yaml
+# Electricity cost per day (the energy meter needs long-term statistics)
+type: custom:navet-graph-card
+chart_type: bar
+period: day
+hours_to_show: 336
+entities:
+  - entity: sensor.house_energy
+    price: sensor.electricity_price   # or a fixed price, e.g. 1.25
+    price_add: 0.75                   # grid fee and tax per kWh
+    price_vat: 0                      # 25 if prices exclude VAT
+```
+
+```yaml
+# A fan that spins with its speed, with events below
+type: custom:navet-graph-card
+chart_type: windmill
+rpm_min: 60
+rpm_max: 600
+entities:
+  - { entity: fan.living_room, attribute: percentage }
+events:
+  - { entity: binary_sensor.front_door, name: Door }
+```
+
+```yaml
+# Limits taken from entities
+type: custom:navet-graph-card
+chart_type: battery
+min: input_number.low_limit
+max: sensor.peak_power
+entities: [sensor.power]
+```
+
+## Own pictures and Gemini
+
+Choose the chart type **Own picture** and open the **Image** tab. Upload images, or enter your Gemini API key, pick a subject, edit the prompt and press **Create image**.
+
+- Gemini creates still images; the card does the animation.
+- Calls are billed to your own key. The key is stored only in your browser, never in the card.
+- Images stored in Home Assistant can be opened by anyone who has the link.
+
+## Moving from ApexCharts
+
+Change `type: custom:apexcharts-card` to `type: custom:navet-graph-card`.
+
+- **Translated:** `series`, `graph_span`, `header.title`, `span.start`, `group_by`, `type: column/line/area`, `curve`, `stroke_width`, `transform`, `invert`, `statistics`, `now`, `yaxis` min/max, `data_generator`.
+- **Not supported:** `apex_config`, `color_threshold`, `offset`, `experimental`, `all_series_config`. `data_generator` does not receive `moment`.
+
+Editing an old card in the visual editor rewrites its YAML, so keep a copy first.
+
+## Releases
+
+A GitHub Actions workflow creates a release whenever the version in `manifest.json` changes, so HACS shows proper version numbers.
