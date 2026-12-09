@@ -12,7 +12,7 @@ Modern, animated charts for Home Assistant: a custom integration with a dashboar
 
 ## Features
 
-- **32 chart types** and **12 themes**
+- **38 chart types** and **12 themes**
 - **Visual editor**, no YAML required. Every chart type also appears as its own card in the card picker
 - **Living charts:** beer glass, thermometer, tree branch, battery, plant, light bulb, wind turbine and your own picture
 - **Your own pictures**, uploaded or created with Google Gemini (optional), animated by the card
@@ -52,11 +52,33 @@ Copy `navet-graph.js` to `/config/www/` and add `/local/navet-graph.js` as a Jav
 | Current value | `gauge` `rings` `tank` `radar` `bullet` |
 | Distribution | `pie` `donut` `rose` `ranking` `treemap` `waterfall` |
 | Patterns | `heatmap` `calendar` `clock` `timeline` `histogram` `xy` |
+| Flows, wind, spread | `sankey` `windrose` `compass` `yearly` `profile` `boxplot` |
 | Living | `glass` `thermometer` `branch` `battery` `plant` `bulb` `windmill` `picture` |
 
 Themes (`theme`): `auto` `aurora` `neon` `glass` `midnight` `sunset` `ocean` `forest` `retro` `ovako` (Steel) `paper` `mono`
 
 ## Examples
+
+```yaml
+# Energy flow (Sankey)
+type: custom:navet-graph-card
+chart_type: sankey
+source: statistics
+period: hour
+hours_to_show: 24
+entities:
+  - {entity: sensor.solar_energy, flow_from: Solar, flow_to: House}
+  - {entity: sensor.grid_energy, flow_from: Grid, flow_to: House}
+  - {entity: sensor.charger_energy, flow_from: House, flow_to: Car}
+```
+
+```yaml
+# Wind rose from a weather entity, last 7 days
+type: custom:navet-graph-card
+chart_type: windrose
+hours_to_show: 168
+entities: [weather.home]
+```
 
 ```yaml
 # Temperature with range buttons
@@ -114,6 +136,19 @@ chart_type: battery
 min: input_number.low_limit
 max: sensor.peak_power
 entities: [sensor.power]
+```
+
+## Zoom, tap actions and card-mod
+
+Zoom charts with a time axis by pinching, dragging with the mouse or Ctrl + scroll (`zoom_wheel: true` removes the need for Ctrl, `zoom: false` turns zoom off).
+
+```yaml
+tap_action: {action: more-info}
+hold_action: {action: navigate, navigation_path: /lovelace/energy}
+double_tap_action: {action: toggle, entity: switch.heater}
+card_mod:
+  style: |
+    ha-card { background: #101820; --ng-text: #fff; }
 ```
 
 ## Own pictures and Gemini

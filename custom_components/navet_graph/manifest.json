@@ -1,7 +1,7 @@
 {
   "domain": "navet_graph",
   "name": "Navet Graph",
-  "version": "1.7.0",
+  "version": "1.9.0",
   "config_flow": true,
   "single_config_entry": true,
   "dependencies": ["frontend", "http", "image_upload", "panel_custom"],

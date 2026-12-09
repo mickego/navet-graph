@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Eget diagramkort för Home Assistant. 32 diagramtyper, 12 teman, visuell editor på svenska, inga beroenden.
+Eget diagramkort för Home Assistant. 38 diagramtyper, 12 teman, visuell editor på svenska, inga beroenden.
 
 **Fullständig guide (svenska och engelska):** Navet Graph i sidomenyn → fliken **Guide**.
 
@@ -24,6 +24,12 @@ HACS → ⋮ → Anpassade arkiv → lägg till det här repot som **Integration
 Svenska och engelska. Följer Home Assistants språk. Kan väljas på Navet Graph-sidan (per webbläsare) eller per kort med `language: en`.
 
 **English:** copy `custom_components/navet_graph` to `/config/custom_components/`, restart, add the **Navet Graph** integration, reload the browser. Open **Navet Graph** in the sidebar.
+
+## Nytt i 1.9: fingerzoom, tryckåtgärder och card-mod
+Nyp för att zooma. `tap_action`, `hold_action` och `double_tap_action` fungerar som i Home Assistants egna kort. card-mod fungerar utan `!important`.
+
+## Nytt i 1.8
+Sex nya diagramtyper: flöden (Sankey), vindros, kompass, år mot år, dygnsprofil och lådagram.
 
 ## Nytt i 1.7: händelser överallt
 Händelser fungerar i alla diagramtyper. Diagram utan egen händelsemarkering får en händelserad under sig (`events_hours` styr hur långt bakåt, standard minst 24).
@@ -180,5 +186,5 @@ entities:
 ```
 
 ## Värden
-- `chart_type`: line, area, bar, scatter, candle, sparkline, stat, gauge, rings, tank, pie, donut, rose, radar, ranking, heatmap, calendar, clock, timeline, histogram, xy, glass, thermometer, branch, battery, plant, bulb, windmill, picture, treemap, waterfall, bullet
+- `chart_type`: line, area, bar, scatter, candle, sparkline, stat, gauge, rings, tank, pie, donut, rose, radar, ranking, heatmap, calendar, clock, timeline, histogram, xy, sankey, windrose, compass, yearly, profile, boxplot, glass, thermometer, branch, battery, plant, bulb, windmill, picture, treemap, waterfall, bullet
 - `theme`: auto, aurora, neon, glass, midnight, sunset, ocean, forest, retro, ovako, paper, mono

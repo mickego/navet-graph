@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 /* ---------- grund: hjälpfunktioner, språk, teman, konfiguration ---------- */
-const VERSION = '1.7.0';
+const VERSION = '1.9.0';
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -67,9 +67,15 @@ const TYPES = {
   treemap: ['Trädkarta', 'M3 4h18v16H3zM12 4v16M12 11h9M16 11v9'],
   waterfall: ['Vattenfall', 'M3 20v-7h3v7M9 13V9h3v4M15 9V5h3v4M3 20h18'],
   bullet: ['Målstapel', 'M3 7h18M3 7v3h12V7M3 15h18M3 15v3h8v-3M17 5v7'],
+  sankey: ['Flöden (Sankey)', 'M3 5h3c6 0 6 4 12 4h3M3 9h3c6 0 6 10 12 10h3M3 5v4M21 7v4M21 17v4'],
+  windrose: ['Vindros', 'M12 3v18M3 12h18M12 12l5-7 2 4zM12 12l-7 3 2 3z'],
+  compass: ['Kompass', 'M12 3a9 9 0 1 0 .1 0M15.5 8.5l-2 5-5 2 2-5z'],
+  yearly: ['År mot år', 'M4 20V10M7 20V6M13 20v-8M16 20V9M3 20h18M20 5v.1'],
+  profile: ['Dygnsprofil', 'M3 17c3 0 3-9 6-9s3 6 5 6 3-10 7-10M3 21h18M12 21v-2'],
+  boxplot: ['Lådagram', 'M7 3v4M7 15v6M4 7h6v8H4zM7 11H4h6M17 5v3M17 17v3M14 8h6v9h-6zM14 13h6'],
 };
 const CARTESIAN = ['line', 'area', 'bar', 'scatter', 'candle', 'sparkline'];
-const LATEST_TYPES = ['gauge', 'rings', 'tank', 'radar'];
+const LATEST_TYPES = ['gauge', 'rings', 'tank', 'radar', 'compass'];
 const SUM_TYPES = ['pie', 'donut', 'rose', 'ranking'];
 
 const PAL = ['#38bdf8', '#f472b6', '#4ade80', '#fbbf24', '#a78bfa', '#fb7185', '#2dd4bf', '#fb923c', '#818cf8', '#a3e635'];
@@ -210,6 +216,22 @@ function normalize(raw) {
     if (o.invert === undefined && c.invert) o.invert = true;
     return o;
   });
+  /* tap_action får skrivas kort ("toggle") eller som i Home Assistants egna kort */
+  for (const k of ['tap_action', 'hold_action', 'double_tap_action']) {
+    if (typeof c[k] === 'string') c[k] = { action: c[k] };
+    if (c[k] && !c[k].action) delete c[k];
+  }
+  /* vindkort på en väderentitet läser riktning och hastighet ur attributen */
+  if (c.chart_type === 'compass' || c.chart_type === 'windrose') {
+    const weatherId = (o) => String(o?.entity || '').startsWith('weather.') && !o.attribute;
+    if (c.entities.length === 1 && weatherId(c.entities[0])) c.entities.push({ entity: c.entities[0].entity });
+    c.entities = c.entities.map((o, i) => (weatherId(o) ? { ...o, attribute: i ? 'wind_speed' : 'wind_bearing' } : o));
+  }
+  if ((c.chart_type === 'profile' || c.chart_type === 'boxplot') && c.source === 'statistics' && !c.period) c.period = 'hour';
+  if (!c.span && c.hours_to_show === undefined) {
+    const hours = { compass: 1, profile: 168, boxplot: 168 }[c.chart_type];
+    if (hours) c.hours_to_show = hours;
+  }
   /* väderkort utan egen period tittar framåt */
   const weather = c.entities.find((o) => String(o.entity || '').startsWith('weather.') && !o.attribute);
   if (weather && (!c.span || c.span === 'rolling') && c.hours_forward === undefined) {
@@ -230,6 +252,16 @@ const uiLang = (hass, cfg) => {
   return String(l).startsWith('sv') ? 'sv' : 'en';
 };
 const EN = {
+  'Åtgärder och zoom': 'Actions and zoom', 'Vid långtryck': 'On hold', 'Vid dubbeltryck': 'On double tap', 'Standard': 'Default', 'Mer information': 'More info', 'Gå till en vy': 'Go to a view', 'Öppna länk': 'Open link', 'Sökväg': 'Path', 'Länk': 'Link', 'Annan entitet (valfritt)': 'Other entity (optional)', 'Zoom': 'Zoom', 'Zooma med hjulet utan Ctrl': 'Wheel zoom without Ctrl',
+  'Standard: levande diagram visar information vid tryck, övriga visar verktygstips. Zooma genom att nypa, dra med musen eller hålla Ctrl och rulla.': 'Default: living charts show info on tap, others show a tooltip. Zoom by pinching, dragging with the mouse or holding Ctrl while scrolling.',
+  'Flöden (Sankey)': 'Sankey (flows)', 'Vindros': 'Wind rose', 'Kompass': 'Compass', 'År mot år': 'Year over year', 'Dygnsprofil': 'Daily profile', 'Lådagram': 'Box plot',
+  'Välj en entitet med vindriktning': 'Pick an entity with wind direction', 'Flödet går i cirkel – kontrollera Från och Till': 'The flow loops – check From and To', 'Totalt': 'Total',
+  'Varje serie är ett band. Ange Från och Till per entitet under Entiteter för flera steg, annars går alla från samma startnod.': 'Each series is one band. Set From and To per entity under Entities for several steps; otherwise all start at the same node.',
+  'Första entiteten är vindriktningen (grader eller väderstreck), den andra vindhastigheten. En väderentitet räcker ensam.': 'The first entity is wind direction (degrees or compass point), the second wind speed. A weather entity is enough on its own.',
+  'Visar den första entiteten månad för månad ur långtidsstatistiken.': 'Shows the first entity month by month from long-term statistics.',
+  'Medelvärdet för varje klockslag över hela perioden, med lägsta och högsta som band.': 'The average for each hour of the day over the whole period, with lowest and highest as a band.',
+  'Spridningen per dag: strecket går från lägsta till högsta, lådan är den mittersta halvan och linjen medianen.': 'Spread per day: the stem runs from lowest to highest, the box is the middle half and the line is the median.',
+  'Startnodens namn': 'Start node name', 'Antal sektorer': 'Number of sectors', 'Hastighetsgränser': 'Speed limits', 'Antal år': 'Number of years', 'Flöde': 'Flow', 'Från': 'From', 'Till': 'To',
   'Linje': 'Line', 'Yta': 'Area', 'Staplar': 'Bar', 'Punkter': 'Scatter', 'Ljusstakar': 'Candlestick', 'Minikurva': 'Sparkline', 'Nyckeltal': 'Stat', 'Mätare': 'Gauge', 'Ringar': 'Rings', 'Tank': 'Tank', 'Cirkel': 'Pie', 'Munk': 'Donut', 'Rosdiagram': 'Rose', 'Radar': 'Radar', 'Topplista': 'Ranking', 'Värmekarta': 'Heatmap', 'Kalender': 'Calendar', 'Dygnsklocka': '24h clock', 'Tidslinje': 'Timeline', 'Histogram': 'Histogram', 'Samband X/Y': 'X/Y correlation',
   'Följ Home Assistant': 'Follow Home Assistant', 'Glas': 'Glass', 'Midnatt': 'Midnight', 'Solnedgång': 'Sunset', 'Hav': 'Ocean', 'Skog': 'Forest', 'Stål': 'Steel', 'Papper (ljus)': 'Paper (light)', 'Svartvit': 'Monochrome',
   'Mallar': 'Presets', 'Diagram': 'Chart', 'Utseende': 'Style', 'Axlar & trösklar': 'Axes & thresholds', 'Rubrik': 'Title', 'Ikon (mdi:…)': 'Icon (mdi:…)', 'Period': 'Period', 'Rullande (timmar)': 'Rolling (hours)', 'Idag': 'Today', 'Igår': 'Yesterday', 'Idag + imorgon': 'Today + tomorrow', 'Imorgon': 'Tomorrow', 'Denna vecka': 'This week', 'Förra veckan': 'Last week', 'Denna månad': 'This month', 'Förra månaden': 'Last month', 'I år': 'This year',
@@ -1874,12 +1906,325 @@ function drawBullet(x) {
 Object.assign(RENDER, { treemap: drawTreemap, waterfall: drawWaterfall, bullet: drawBullet });
 LATEST_TYPES.push(...LIVE_TYPES, 'bullet');
 SUM_TYPES.push('treemap', 'waterfall');
+/* ---------- flöden, vind, år mot år, dygnsprofil, lådagram ---------- */
+const POINTS16 = { sv: ['N', 'NNÖ', 'NÖ', 'ÖNÖ', 'Ö', 'ÖSÖ', 'SÖ', 'SSÖ', 'S', 'SSV', 'SV', 'VSV', 'V', 'VNV', 'NV', 'NNV'], en: ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'] };
+/* grader (0–360) eller väderstreck på svenska/engelska */
+const degOf = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (Number.isFinite(n)) return ((n % 360) + 360) % 360;
+  const i = POINTS16.en.indexOf(String(v).trim().toUpperCase().replace(/[ÖO]/g, 'E').replace(/V/g, 'W'));
+  return i < 0 ? null : i * 22.5;
+};
+const pointName = (deg, lang) => POINTS16[lang === 'en' ? 'en' : 'sv'][Math.round(deg / 22.5) % 16];
+const rawNow = (s) => (s.state ? (s.cfg.attribute ? s.state.attributes[s.cfg.attribute] : s.state.state) : s.points[s.points.length - 1]?.raw);
+const speedUnit = (s) => s.unit || s.state?.attributes?.wind_speed_unit || 'm/s';
+const note = (x, text) => ({ svg: svgText(x.W / 2, x.H / 2, text, x.th.muted, 13) });
+const dirPoint = (cx, cy, r, deg) => polar(cx, cy, r, ((deg - 90) * Math.PI) / 180);
+
+function drawCompass(x) {
+  const { series, W, H, th, fmt, lang } = x;
+  const [dir, speed] = series.filter((s) => !s.hidden);
+  const deg = dir ? degOf(rawNow(dir)) : null;
+  if (deg === null) return note(x, tr('Välj en entitet med vindriktning', lang));
+  const cx = W / 2, cy = H / 2, R = Math.max(40, Math.min(W, H) / 2 - 6);
+  let out = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${th.grid}" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="${f1(R * 0.62)}" fill="${th.grid}" opacity=".5"/>`;
+  for (let a = 0; a < 360; a += 15) {
+    const major = a % 45 === 0, p = dirPoint(cx, cy, R - (major ? 10 : 5), a), q = dirPoint(cx, cy, R - 1, a);
+    out += `<line x1="${f1(p[0])}" y1="${f1(p[1])}" x2="${f1(q[0])}" y2="${f1(q[1])}" stroke="${th.muted}" stroke-width="${major ? 2 : 1}" opacity=".7"/>`;
+  }
+  for (let i = 0; i < 8; i++) {
+    const p = dirPoint(cx, cy, R - 21, i * 45), main = i % 2 === 0;
+    out += svgText(p[0], p[1] + 4, pointName(i * 45, lang), main ? th.text : th.muted, main ? 13 : 9, 'middle', main ? 700 : 400);
+  }
+  const tip = dirPoint(cx, cy, R * 0.66, deg), left = dirPoint(cx, cy, R + 2, deg - 9), right = dirPoint(cx, cy, R + 2, deg + 9);
+  out += `<path class="fade" d="M${tip.map(f1)}L${left.map(f1)}L${right.map(f1)}Z" fill="${dir.color}" stroke="#fff" stroke-width="1.5" ${th.glow ? 'filter="url(#glow)"' : ''}/>`;
+  const v = speed ? x.current(speed) : null;
+  const big = Math.max(16, R * 0.27);
+  out += svgText(cx, cy + big * 0.15, isNum(v) ? fmt(v, speed, true) : pointName(deg, lang), th.text, big, 'middle', 700);
+  if (isNum(v)) out += svgText(cx, cy + big * 0.15 + 15, speedUnit(speed), th.muted, 11);
+  out += svgText(cx, cy - big * 0.9, isNum(v) ? `${pointName(deg, lang)} ${Math.round(deg)}°` : `${Math.round(deg)}°`, th.muted, 11);
+  return { svg: out };
+}
+
+/* andel av tiden per väderstreck, staplad efter vindstyrka */
+function drawWindRose(x) {
+  const { cfg, series, W, H, th, lang, view } = x;
+  const [dir, speed] = series.filter((s) => !s.hidden);
+  if (!dir) return note(x, tr('Välj en entitet med vindriktning', lang));
+  const n = Number(cfg.sectors) === 8 ? 8 : 16;
+  const bins = (Array.isArray(cfg.speed_bins) ? cfg.speed_bins.map(Number).filter(isNum) : [2, 5, 8, 11]).sort((a, b) => a - b);
+  const classes = speed ? bins.length + 1 : 1;
+  const colors = [...Array(classes)].map((_, i) => (speed ? ramp(['#7dd3fc', '#22c55e', '#eab308', '#f97316', '#dc2626'], classes > 1 ? i / (classes - 1) : 0) : dir.color));
+  const counts = [...Array(n)].map(() => new Array(classes).fill(0));
+  const end = Math.min(view[1], Date.now()), step = Math.max(5 * MIN, (end - view[0]) / 1500);
+  /* historiken är trappformad: läs av med jämna mellanrum så att andelen blir tidsriktig */
+  const reader = (points, get) => { let i = 0, v = null; return (t) => { while (i < points.length && points[i].t <= t) { const q = get(points[i++]); if (q !== null) v = q; } return v; }; };
+  const dirAt = reader(dir.points, (p) => degOf(p.raw ?? p.v));
+  const speedAt = speed ? reader(speed.points, (p) => (isNum(p.v) ? p.v : null)) : null;
+  let total = 0;
+  for (let t = view[0]; t <= end; t += step) {
+    const d = dirAt(t), v = speedAt ? speedAt(t) : 0;
+    if (d === null || v === null) continue;
+    let k = 0;
+    if (speed) while (k < bins.length && v >= bins[k]) k++;
+    counts[Math.round(d / (360 / n)) % n][k]++;
+    total++;
+  }
+  if (!total) return note(x, x.L.nodata);
+  const legend = speed ? 20 : 0;
+  const cx = W / 2, cy = (H - legend) / 2, R = Math.max(30, Math.min(W / 2, (H - legend) / 2) - 16);
+  const top = Math.max(...counts.map((c) => c.reduce((a, b) => a + b, 0))) / total;
+  const half = (Math.PI / n) * 0.86, inner = R * 0.07;
+  let out = '';
+  for (let k = 1; k <= 3; k++) {
+    const r = inner + ((R - inner) * k) / 3;
+    out += `<circle cx="${cx}" cy="${cy}" r="${f1(r)}" fill="none" stroke="${th.grid}"/>`;
+  }
+  const items = [];
+  counts.forEach((c, i) => {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    let sum = 0;
+    c.forEach((count, k) => {
+      if (!count) return;
+      const r0 = inner + ((R - inner) * sum) / total / top;
+      sum += count;
+      const r1 = inner + ((R - inner) * sum) / total / top;
+      out += `<path class="slice" data-i="${items.length}" d="${arc(cx, cy, r0, r1, a - half, a + half)}" fill="${colors[k]}"/>`;
+      const label = !speed ? dir.name : k === 0 ? `< ${bins[0]} ${speedUnit(speed)}` : k === bins.length ? `≥ ${bins[k - 1]} ${speedUnit(speed)}` : `${bins[k - 1]}–${bins[k]} ${speedUnit(speed)}`;
+      items.push({ title: pointName((i * 360) / n, lang), rows: [[colors[k], `${f1((count / total) * 100)} %`, label]] });
+    });
+  });
+  for (let i = 0; i < 4; i++) {
+    const p = dirPoint(cx, cy, R + 9, i * 90);
+    out += svgText(p[0], p[1] + 4, pointName(i * 90, lang), th.text, 12, 'middle', 700);
+  }
+  const ringLabel = dirPoint(cx, cy, R, 56);
+  out += svgText(ringLabel[0] + 4, ringLabel[1], `${Math.round(top * 100)} %`, th.muted, 10, 'start');
+  if (speed) {
+    const w = W / classes;
+    colors.forEach((c, k) => {
+      const label = k === 0 ? `<${bins[0]}` : k === bins.length ? `≥${bins[k - 1]}` : `${bins[k - 1]}–${bins[k]}`;
+      out += rect(k * w + w / 2 - 24, H - 10, 9, 9, c, 2) + svgText(k * w + w / 2 - 11, H - 2, label, th.muted, 10, 'start');
+    });
+  }
+  return { svg: out, hover: { type: 'item', items } };
+}
+
+function drawSankey(x) {
+  const { cfg, series, W, H, th, fmt, lang } = x;
+  const root = cfg.flow_root || tr('Totalt', lang);
+  const links = series.filter((s) => !s.hidden)
+    .map((s) => ({ s, v: shareValue(x, s), from: String(s.cfg.flow_from || root), to: String(s.cfg.flow_to || s.name) }))
+    .filter((l) => l.v > 0 && l.from !== l.to);
+  if (!links.length) return note(x, x.L.nodata);
+  const nodes = new Map();
+  const node = (name) => nodes.get(name) || nodes.set(name, { name, in: 0, out: 0, depth: 0, color: null, unit: null }).get(name);
+  for (const l of links) {
+    l.a = node(l.from); l.b = node(l.to);
+    l.a.out += l.v; l.b.in += l.v;
+    l.b.color = l.b.color || l.s.color;
+    l.a.unit = l.a.unit || l.s; l.b.unit = l.b.unit || l.s;
+  }
+  for (let round = 0, moved = true; moved; round++) {
+    moved = false;
+    for (const l of links) if (l.b.depth <= l.a.depth) { l.b.depth = l.a.depth + 1; moved = true; }
+    if (round > nodes.size) return note(x, tr('Flödet går i cirkel – kontrollera Från och Till', lang));
+  }
+  const list = [...nodes.values()];
+  const last = Math.max(...list.map((q) => q.depth));
+  const columns = [...Array(last + 1)].map((_, d) => list.filter((q) => q.depth === d));
+  const nw = 11, gap = 12;
+  const k = Math.min(...columns.filter((c) => c.length).map((c) => (H - gap * (c.length - 1)) / c.reduce((a, q) => a + Math.max(q.in, q.out), 0)));
+  columns.forEach((col, d) => {
+    /* ordna efter var inflödena kommer ifrån, så korsar banden mindre */
+    if (d) {
+      const from = (q) => { const l = links.filter((v) => v.b === q); return l.reduce((a, v) => a + (v.a.y + v.a.h / 2) * v.v, 0) / (q.in || 1); };
+      col.sort((p, q) => from(p) - from(q));
+    }
+    for (const q of col) q.h = Math.max(2, Math.max(q.in, q.out) * k);
+    let y = Math.max(0, (H - col.reduce((a, q) => a + q.h, 0) - gap * (col.length - 1)) / 2);
+    for (const q of col) { q.x = last ? (d * (W - nw)) / last : 0; q.y = y; y += q.h + gap; q.so = 0; q.si = 0; }
+  });
+  let out = '';
+  const items = [];
+  for (const l of [...links].sort((p, q) => p.a.y - q.a.y || p.b.y - q.b.y)) {
+    const w = Math.max(1, l.v * k), y0 = l.a.y + l.a.so + w / 2, y1 = l.b.y + l.b.si + w / 2, x0 = l.a.x + nw, x1 = l.b.x, mid = (x0 + x1) / 2;
+    l.a.so += w; l.b.si += w;
+    out += `<path class="slice fade" data-i="${items.length}" d="M${f1(x0)},${f1(y0)}C${f1(mid)},${f1(y0)} ${f1(mid)},${f1(y1)} ${f1(x1)},${f1(y1)}" fill="none" stroke="${l.s.color}" stroke-width="${f1(w)}" stroke-opacity=".45"/>`;
+    items.push({ title: `${l.from} → ${l.to}`, rows: [[l.s.color, fmt(l.v, l.s), `${f1((l.v / (l.a.out || l.v)) * 100)} %`]] });
+  }
+  /* tvåradiga etiketter får inte hamna på varandra när noderna är små */
+  for (const col of columns) {
+    let free = 10;
+    for (const q of col) { q.ly = Math.max(q.y + q.h / 2, free); free = q.ly + 26; }
+    let ceil = H - 14;
+    for (const q of [...col].reverse()) { q.ly = Math.min(q.ly, ceil); ceil = q.ly - 26; }
+  }
+  for (const q of list) {
+    const color = q.color || th.accent, end = q.depth === last && last > 0;
+    out += rect(q.x, q.y, nw, q.h, color, 3);
+    const tx = end ? q.x - 5 : q.x + nw + 5, anchor = end ? 'end' : 'start', cy = q.ly;
+    const halo = (y, text, c, size, weight) => svgText(tx, y, text, c, size, anchor, weight).replace('<text', '<text pointer-events="none" style="paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:3px"');
+    out += halo(cy, q.name, th.text, 11, 700) + halo(cy + 12, fmt(Math.max(q.in, q.out), q.unit), th.text, 10, 400);
+  }
+  return { svg: out, hover: { type: 'item', items } };
+}
+
+/* jämför samma månad mellan år */
+function drawYearly(x) {
+  const { series, W, H, th, fmt, locale } = x;
+  const s = series.find((q) => !q.hidden);
+  const data = (s?.points || []).filter((p) => isNum(p.v));
+  if (!data.length) return note(x, x.L.nodata);
+  const years = [...new Set(data.map((p) => new Date(p.t).getFullYear()))].sort();
+  const table = years.map(() => new Array(12).fill(null));
+  for (const p of data) { const d = new Date(p.t); table[years.indexOf(d.getFullYear())][d.getMonth()] = p.v; }
+  const vals = data.map((p) => p.v);
+  const ticks = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), 4);
+  const lo = ticks[0], hi = ticks[ticks.length - 1];
+  const pl = 40, pt = 22, pb = 18, iw = W - pl - 4, ih = H - pt - pb, slot = iw / 12;
+  const Y = (v) => pt + ih - ((v - lo) / (hi - lo || 1)) * ih;
+  const color = (i) => x.palette[(years.length - 1 - i) % x.palette.length];
+  let out = svgText(0, 12, s.unit ? `${s.name} (${s.unit})` : s.name, th.muted, 11, 'start');
+  years.forEach((year, i) => {
+    const lx = W - (years.length - i) * 50;
+    out += rect(lx, 4, 9, 9, color(i), 2) + svgText(lx + 13, 12, String(year), th.text, 10, 'start');
+  });
+  for (const v of ticks) out += `<line x1="${pl}" x2="${W - 4}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" stroke="${th.grid}"/>` + svgText(pl - 5, Y(v) + 4, fmt(v, null, true), th.muted, 10, 'end');
+  const items = [];
+  const bw = (slot * 0.82) / years.length;
+  for (let m = 0; m < 12; m++) {
+    const name = new Date(2001, m, 15).toLocaleDateString(locale, { month: 'short' }).replace('.', '');
+    out += svgText(pl + slot * (m + 0.5), H - 4, slot < 30 ? name[0].toUpperCase() : name, th.muted, 10);
+    const rows = [];
+    years.forEach((year, i) => {
+      const v = table[i][m];
+      if (v === null) return;
+      const y = Y(Math.max(0, v)), h = Math.abs(Y(v) - Y(0));
+      out += rect(pl + m * slot + slot * 0.09 + i * bw, y, Math.max(1, bw - 1), Math.max(1, h), color(i), Math.min(3, bw / 2), 'class="grow"');
+      const prev = i ? table[i - 1][m] : null;
+      const change = prev ? ` (${v >= prev ? '+' : ''}${f1(((v - prev) / Math.abs(prev)) * 100)} %)` : '';
+      rows.push([color(i), fmt(v, s), `${year}${change}`]);
+    });
+    if (rows.length) {
+      out += `<rect class="slice" data-i="${items.length}" x="${f1(pl + m * slot)}" y="${pt}" width="${f1(slot)}" height="${ih}" fill="transparent"/>`;
+      items.push({ title: new Date(2001, m, 15).toLocaleDateString(locale, { month: 'long' }), rows });
+    }
+  }
+  return { svg: out, hover: { type: 'item', items } };
+}
+
+const sampleCells = (x, s, period) => {
+  if (s.grouped) return s.points;
+  const fn = s.cfg.aggregate || x.cfg.aggregate;
+  const counter = isCounter(s.state);
+  return bucketize(s.points, counter ? 'hour' : period, !fn || fn === 'auto' ? (counter ? 'delta' : 'mean') : fn, x.view[0], x.view[1]);
+};
+const valueAxis = (x, lo, hi, pl, pt, ih) => {
+  const ticks = niceTicks(lo, hi, 4);
+  const a = ticks[0], b = ticks[ticks.length - 1];
+  const Y = (v) => pt + ih - ((v - a) / (b - a || 1)) * ih;
+  const out = ticks.map((v) => `<line x1="${pl}" x2="${x.W - 4}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" stroke="${x.th.grid}"/>` + svgText(pl - 5, Y(v) + 4, x.fmt(v, null, true), x.th.muted, 10, 'end')).join('');
+  return { Y, out };
+};
+
+/* medelvärde för varje klockslag över hela perioden */
+function drawProfile(x) {
+  const { series, W, H, th, fmt } = x;
+  const rows = series.filter((s) => !s.hidden).map((s) => {
+    const hours = [...Array(24)].map(() => []);
+    for (const p of sampleCells(x, s, 'hour')) if (isNum(p.v)) hours[new Date(p.t).getHours()].push(p.v);
+    return { s, hours: hours.map((v) => (v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) } : null)) };
+  }).filter((r) => r.hours.some(Boolean));
+  if (!rows.length) return note(x, x.L.nodata);
+  const band = rows.length <= 2;
+  const all = rows.flatMap((r) => r.hours.filter(Boolean).flatMap((h) => (band ? [h.min, h.max] : [h.avg])));
+  const pl = 40, pt = 8, pb = 18, iw = W - pl - 8, ih = H - pt - pb;
+  const X = (h) => pl + (h / 23) * iw;
+  const axis = valueAxis(x, Math.min(...all), Math.max(...all), pl, pt, ih);
+  let out = axis.out;
+  for (let h = 0; h < 24; h += W < 420 ? 6 : 3) out += svgText(X(h), H - 4, `${String(h).padStart(2, '0')}`, th.muted, 10);
+  for (const r of rows) {
+    const have = r.hours.map((h, i) => (h ? { ...h, i } : null)).filter(Boolean);
+    const at = (key) => have.map((h) => [X(h.i), axis.Y(h[key])]);
+    if (band) out += `<path d="M${at('max').map((p) => p.map(f1)).join('L')}L${at('min').reverse().map((p) => p.map(f1)).join('L')}Z" fill="${r.s.color}" opacity=".16"/>`;
+    out += `<path class="fade" d="M${at('avg').map((p) => p.map(f1)).join('L')}" fill="none" stroke="${r.s.color}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" ${th.glow ? 'filter="url(#glow)"' : ''}/>`;
+  }
+  const now = new Date();
+  const nx = X(Math.min(23, now.getHours() + now.getMinutes() / 60));
+  out += `<line x1="${f1(nx)}" x2="${f1(nx)}" y1="${pt}" y2="${pt + ih}" stroke="${th.text}" stroke-dasharray="3 3" opacity=".5"/>`;
+  const items = [];
+  for (let h = 0; h < 24; h++) {
+    const list = rows.filter((r) => r.hours[h]).map((r) => [r.s.color, fmt(r.hours[h].avg, r.s), `${r.s.name} (${fmt(r.hours[h].min, r.s, true)}–${fmt(r.hours[h].max, r.s, true)})`]);
+    if (!list.length) continue;
+    out += `<rect class="slice" data-i="${items.length}" x="${f1(X(h) - iw / 46)}" y="${pt}" width="${f1(iw / 23)}" height="${ih}" fill="transparent"/>`;
+    items.push({ title: `${String(h).padStart(2, '0')}:00`, rows: list });
+  }
+  return { svg: out, hover: { type: 'item', items } };
+}
+
+/* spridning per dag (eller vecka/månad vid långa perioder): median, kvartiler och ytterlägen */
+function drawBoxPlot(x) {
+  const { series, W, H, th, fmt, view, locale } = x;
+  const vis = series.filter((s) => !s.hidden);
+  const span = view[1] - view[0];
+  const period = span <= 45 * DAY ? 'day' : span <= 200 * DAY ? 'week' : 'month';
+  const keys = [];
+  for (let t = floorTo(view[0], period); t < Math.min(view[1], Date.now()); t = nextOf(t, period)) keys.push(t);
+  const quant = (a, q) => { const p = (a.length - 1) * q, i = Math.floor(p); return a[i] + ((a[i + 1] ?? a[i]) - a[i]) * (p - i); };
+  const data = vis.map((s) => {
+    const map = new Map();
+    for (const p of sampleCells(x, s, '15minute')) {
+      if (!isNum(p.v)) continue;
+      const k = floorTo(p.t, period);
+      const g = map.get(k) || map.set(k, { v: [], lo: Infinity, hi: -Infinity }).get(k);
+      const raw = !isCounter(s.state);
+      g.v.push(p.v);
+      g.lo = Math.min(g.lo, raw && isNum(p.min) ? p.min : p.v);
+      g.hi = Math.max(g.hi, raw && isNum(p.max) ? p.max : p.v);
+    }
+    for (const g of map.values()) { g.v.sort((a, b) => a - b); g.q1 = quant(g.v, 0.25); g.med = quant(g.v, 0.5); g.q3 = quant(g.v, 0.75); }
+    return { s, map };
+  });
+  const all = data.flatMap((d) => [...d.map.values()].flatMap((g) => [g.lo, g.hi]));
+  if (!all.length) return note(x, x.L.nodata);
+  const used = keys.filter((k) => data.some((d) => d.map.has(k)));
+  const pl = 40, pt = 8, pb = 18, iw = W - pl - 4, ih = H - pt - pb, slot = iw / used.length;
+  const axis = valueAxis(x, Math.min(...all), Math.max(...all), pl, pt, ih);
+  let out = axis.out;
+  const items = [];
+  const bw = Math.min(26, (slot * 0.78) / vis.length);
+  const label = (t) => new Date(t).toLocaleDateString(locale, period === 'month' ? { month: 'short' } : { day: 'numeric', month: 'numeric' });
+  const every = Math.max(1, Math.ceil(38 / slot));
+  used.forEach((k, i) => {
+    const cx = pl + slot * (i + 0.5);
+    if (i % every === 0) out += svgText(cx, H - 4, label(k), th.muted, 10);
+    data.forEach((d, n) => {
+      const g = d.map.get(k);
+      if (!g) return;
+      const mx = cx + (n - (vis.length - 1) / 2) * bw;
+      const w = Math.max(2, bw - 2);
+      out += `<line x1="${f1(mx)}" x2="${f1(mx)}" y1="${f1(axis.Y(g.hi))}" y2="${f1(axis.Y(g.lo))}" stroke="${d.s.color}" stroke-width="1.5"/>`;
+      out += rect(mx - w / 2, axis.Y(g.q3), w, Math.max(2, axis.Y(g.q1) - axis.Y(g.q3)), d.s.color, Math.min(3, w / 3), 'class="grow" fill-opacity=".75"');
+      out += `<line x1="${f1(mx - w / 2)}" x2="${f1(mx + w / 2)}" y1="${f1(axis.Y(g.med))}" y2="${f1(axis.Y(g.med))}" stroke="${th.text}" stroke-width="2"/>`;
+      out += `<rect class="slice" data-i="${items.length}" x="${f1(mx - bw / 2)}" y="${pt}" width="${f1(bw)}" height="${ih}" fill="transparent"/>`;
+      items.push({ title: `${new Date(k).toLocaleDateString(locale, { day: 'numeric', month: 'short' })} · ${d.s.name}`, rows: [['max', g.hi], ['75 %', g.q3], ['median', g.med], ['25 %', g.q1], ['min', g.lo]].map(([n2, v]) => [d.s.color, fmt(v, d.s), n2]) });
+    });
+  });
+  return { svg: out, hover: { type: 'item', items } };
+}
+
+Object.assign(RENDER, { sankey: drawSankey, windrose: drawWindRose, compass: drawCompass, yearly: drawYearly, profile: drawProfile, boxplot: drawBoxPlot });
 /* ---------- kortet ---------- */
 const CSS = `
 :host{display:block;height:100%}
 ha-card{position:relative;overflow:hidden;height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:14px 16px 12px;color:var(--ng-text);transition:box-shadow .25s,transform .25s}
-ha-card.themed{background:var(--ng-bg);border:var(--ng-border);border-radius:var(--ng-radius);backdrop-filter:var(--ng-blur);-webkit-backdrop-filter:var(--ng-blur)}
-ha-card.clear{background:none;border:none;box-shadow:none}
+/* :where gör att card-mod och teman kan skriva över utan !important */
+:where(ha-card.themed){background:var(--ng-bg);border:var(--ng-border);border-radius:var(--ng-radius);backdrop-filter:var(--ng-blur);-webkit-backdrop-filter:var(--ng-blur)}
+:where(ha-card.clear){background:none;border:none;box-shadow:none}
+.plot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.actions svg{cursor:pointer}
 ha-card:fullscreen{padding:24px;border-radius:0;background:var(--ng-full)}
 .head{display:flex;align-items:center;gap:8px;min-height:24px}
 .head ha-icon{color:var(--ng-accent)}
@@ -2022,6 +2367,7 @@ class NavetGraphCard extends HTMLElement {
     this._scene?.stop();
     clearInterval(this._timer);
     clearTimeout(this._pending); this._pending = null;
+    clearTimeout(this._tapTimer); this._tapTimer = null;
     document.removeEventListener('click', this._outside);
   }
 
@@ -2029,11 +2375,17 @@ class NavetGraphCard extends HTMLElement {
     const c = this._cfg;
     const chips = (c.show.ranges ? c.ranges || RANGES.map((r) => r[0]) : []).map((r) => `<button data-h="${dur(r) / HOUR}">${esc(r)}</button>`).join('');
     const head = c.show.header && (c.title || chips || c.show.menu);
-    this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card>
+    const mods = [...this.shadowRoot.children].filter((n) => n.localName === 'card-mod');
+    this.shadowRoot.innerHTML = `<style>${CSS}</style><style class="vars"></style><ha-card>
       ${head ? `<div class="head">${c.icon ? `<ha-icon icon="${esc(c.icon)}"></ha-icon>` : ''}<div class="title">${esc(c.title || '')}</div>
         ${chips ? `<div class="chips">${chips}</div>` : ''}${c.show.menu ? `<button class="dots" title="${tr('Meny', uiLang(this._hass, c))}">⋮</button>` : ''}</div><div class="menu"></div>` : ''}
       <div class="values"></div><div class="plot"><svg></svg><canvas class="live" hidden></canvas><div class="tip"></div><div class="msg"></div><button class="zoom"></button></div>
       <div class="legend"></div><div class="events"></div><div class="err"></div></ha-card>`;
+    for (const m of mods) {
+      this.shadowRoot.appendChild(m);
+      m.styles = this._raw.card_mod?.style ?? '';
+    }
+    this._watchMods();
     const $ = (q) => this.shadowRoot.querySelector(q);
     this._card = $('ha-card'); this._plot = $('.plot'); this._svg = $('svg'); this._tip = $('.tip'); this._msg = $('.msg');
     this._values = $('.values'); this._legend = $('.legend'); this._menu = $('.menu'); this._zoomBtn = $('.zoom'); this._err = $('.err');
@@ -2045,7 +2397,10 @@ class NavetGraphCard extends HTMLElement {
       const id = ev.target.closest('[data-ev]')?.dataset.ev;
       if (id && c.click_opens_more_info !== false) this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: id }, bubbles: true, composed: true }));
     });
-    this._canvas.addEventListener('click', (ev) => this._tap(ev));
+    this._canvas.addEventListener('pointerdown', (ev) => { if (!ev.button) this._pressStart(ev); });
+    this._canvas.addEventListener('pointermove', (ev) => this._pressMove(ev));
+    this._canvas.addEventListener('pointerup', (ev) => this._pressEnd(ev));
+    this._canvas.addEventListener('pointercancel', () => { this._press = null; });
     this._ro?.disconnect(); this._ro?.observe(this._plot);
 
     this.shadowRoot.querySelectorAll('.chips button').forEach((b) => b.addEventListener('click', () => {
@@ -2077,42 +2432,158 @@ class NavetGraphCard extends HTMLElement {
       this._render();
     });
     this._bindPointer();
+    this._bindActions(this._plot);
+  }
+
+  /* card-mod lägger in sin stil efter att kortet ritats; då ska även SVG och canvas få de nya färgerna */
+  _watchMods() {
+    const redraw = () => { clearTimeout(this._modTimer); this._modTimer = setTimeout(() => this._render(), 60); };
+    this._modStyle = this._modStyle || new MutationObserver(redraw);
+    const watch = () => this.shadowRoot.querySelectorAll(':scope > card-mod').forEach((m) => this._modStyle.observe(m, { childList: true, characterData: true, subtree: true }));
+    if (!this._modAdded) {
+      this._modAdded = new MutationObserver((list) => {
+        if (list.some((r) => [...r.addedNodes].some((n) => n.localName === 'card-mod'))) { watch(); redraw(); }
+      });
+      this._modAdded.observe(this.shadowRoot, { childList: true });
+    }
+    watch();
   }
 
   _bindPointer() {
     const svg = this._svg;
     const pos = (ev) => { const r = svg.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-    let drag = null;
+    const touches = new Map();
+    let drag = null, pan = null, pinch = null;
+    const zoomable = () => this._hover?.type === 'time' && this._cfg.zoom !== false && !['sparkline', 'stat'].includes(this._cfg.chart_type);
+    const view = () => this._zoom || [this._win.start, this._win.end];
+    const dist = () => { const [a, b] = [...touches.values()]; return Math.max(24, Math.abs(a - b)); };
+
     svg.addEventListener('pointerdown', (ev) => {
-      if (this._hover?.type === 'time' && this._cfg.zoom !== false && this._cfg.chart_type !== 'sparkline' && ev.pointerType === 'mouse') { drag = pos(ev)[0]; svg.setPointerCapture(ev.pointerId); }
-      else this._move(...pos(ev), ev);
+      const [x, y] = pos(ev);
+      if (ev.pointerType !== 'mouse') {
+        if (zoomable()) {
+          touches.set(ev.pointerId, x);
+          try { svg.setPointerCapture(ev.pointerId); } catch { /* redan släppt */ }
+          if (touches.size === 2) {
+            const [a, b] = [...touches.values()];
+            pinch = { dist: dist(), span: view()[1] - view()[0], at: this._hover.T((a + b) / 2) };
+            pan = null; this._press = null; this._tip.style.display = 'none';
+            return;
+          }
+          if (this._zoom) pan = { x, view: [...this._zoom], moved: false };
+        }
+        this._pressStart(ev);
+        this._move(x, y);
+        return;
+      }
+      if (ev.button) return;
+      this._pressStart(ev);
+      if (zoomable()) { drag = x; svg.setPointerCapture(ev.pointerId); } else this._move(x, y);
     });
+
     svg.addEventListener('pointermove', (ev) => {
       const [x, y] = pos(ev);
-      if (drag !== null) {
+      this._pressMove(ev);
+      if (touches.has(ev.pointerId)) touches.set(ev.pointerId, x);
+      if (pinch) {
+        if (touches.size < 2) return;
+        const [a, b] = [...touches.values()], mid = (a + b) / 2;
+        const { pad, iw } = this._hover;
+        const span = (pinch.span * pinch.dist) / dist();
+        const from = pinch.at - clamp((mid - pad.l) / iw, 0, 1) * span;
+        this._zoomTo(from, from + span);
+      } else if (pan) {
+        if (Math.abs(x - pan.x) < 6 && !pan.moved) return;
+        pan.moved = true; this._press = null; this._tip.style.display = 'none';
+        const shift = ((pan.x - x) / this._hover.iw) * (pan.view[1] - pan.view[0]);
+        this._zoomTo(pan.view[0] + shift, pan.view[1] + shift, true);
+      } else if (drag !== null) {
+        if (Math.abs(x - drag) < 4) return;
         const { pad, ih } = this._hover;
         this._svg.querySelector('.cross').innerHTML = rect(Math.min(drag, x), pad.t, Math.abs(x - drag), ih, this._th.accent, 2, 'opacity=".2"');
         this._tip.style.display = 'none';
-      } else this._move(x, y, ev);
+      } else this._move(x, y);
     });
-    svg.addEventListener('pointerup', (ev) => {
-      if (drag === null) return;
-      const x = pos(ev)[0];
-      if (Math.abs(x - drag) > 8) this._setZoom([this._hover.T(Math.min(drag, x)), this._hover.T(Math.max(drag, x))]);
-      drag = null;
-    });
+
+    const release = (ev, cancelled) => {
+      touches.delete(ev.pointerId);
+      if (pinch) { if (!touches.size) pinch = null; this._press = null; return; }
+      pan = null;
+      if (drag !== null) {
+        const x = pos(ev)[0];
+        if (!cancelled && Math.abs(x - drag) > 8) { this._press = null; this._setZoom([this._hover.T(Math.min(drag, x)), this._hover.T(Math.max(drag, x))]); }
+        drag = null;
+      }
+      if (cancelled) this._press = null; else this._pressEnd(ev);
+    };
+    svg.addEventListener('pointerup', (ev) => release(ev, false));
+    svg.addEventListener('pointercancel', (ev) => release(ev, true));
     svg.addEventListener('pointerleave', () => { this._tip.style.display = 'none'; const c = svg.querySelector('.cross'); if (c) c.innerHTML = ''; });
-    svg.addEventListener('dblclick', () => this._setZoom(null));
+
+    /* Ctrl + hjul (och nyp på styrplatta) zoomar; zoom_wheel: true zoomar även utan Ctrl */
+    svg.addEventListener('wheel', (ev) => {
+      if (!zoomable() || !(ev.ctrlKey || ev.metaKey || this._cfg.zoom_wheel)) return;
+      ev.preventDefault();
+      const [from, to] = view(), at = this._hover.T(clamp(pos(ev)[0], this._hover.pad.l, this._hover.pad.l + this._hover.iw));
+      const k = Math.exp(clamp(ev.deltaY, -120, 120) * (ev.ctrlKey ? 0.006 : 0.0025));
+      this._zoomTo(at - (at - from) * k, at + (to - at) * k);
+    }, { passive: false });
   }
 
-  _tap(ev) {
-    const items = this._liveItems || [];
-    const box = this._canvas.getBoundingClientRect();
-    const item = items[Math.floor(((ev.clientX - box.left) / box.width) * items.length)];
-    const action = this._cfg.tap_action || 'more-info';
-    if (!item?.entity || action === 'none') return;
-    if (action === 'toggle' && /^(light|switch|fan|input_boolean|cover|humidifier|media_player|climate)\./.test(item.entity)) this._hass.callService('homeassistant', 'toggle', { entity_id: item.entity });
-    else this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: item.entity }, bubbles: true, composed: true }));
+  /* håller zoomen inom kortets period och minst fem minuter bred */
+  _zoomTo(from, to, keepSpan) {
+    const { start, end } = this._win, full = end - start;
+    let span = clamp(to - from, Math.min(5 * MIN, full), full);
+    if (!keepSpan) from += (to - from - span) / 2;
+    from = clamp(from, start, end - span);
+    this._zoom = span >= full * 0.999 ? null : [from, from + span];
+    if (!this._zoomFrame) this._zoomFrame = requestAnimationFrame(() => { this._zoomFrame = null; this._render(); });
+  }
+
+  /* ----- tryck, håll och dubbeltryck ----- */
+  _bindActions(el) {
+    el.addEventListener('contextmenu', (ev) => { if (this._cfg.hold_action) ev.preventDefault(); });
+  }
+
+  _pressStart(ev) {
+    this._press = { x: ev.clientX, y: ev.clientY, at: Date.now() };
+  }
+
+  _pressMove(ev) {
+    if (this._press && Math.hypot(ev.clientX - this._press.x, ev.clientY - this._press.y) > 10) this._press = null;
+  }
+
+  _pressEnd(ev) {
+    const press = this._press;
+    this._press = null;
+    if (!press) return;
+    const cfg = this._cfg, live = LIVE_TYPES.includes(cfg.chart_type);
+    if (cfg.hold_action && Date.now() - press.at >= 500) { clearTimeout(this._tapTimer); this._tapTimer = null; this._run('hold', ev); return; }
+    const again = this._tapTimer;
+    clearTimeout(this._tapTimer); this._tapTimer = null;
+    const second = again || (this._lastTap && Date.now() - this._lastTap < 300);
+    this._lastTap = Date.now();
+    if (second && this._zoom) { this._lastTap = 0; this._setZoom(null); return; }
+    if (second && cfg.double_tap_action) { this._lastTap = 0; this._run('double_tap', ev); return; }
+    /* levande diagram öppnar information vid tryck även utan inställning, datadiagram visar bara verktygstips */
+    if (!cfg.tap_action && !live) return;
+    if (!cfg.double_tap_action) { this._run('tap', ev); return; }
+    const point = { clientX: ev.clientX };
+    this._tapTimer = setTimeout(() => { this._tapTimer = null; this._run('tap', point); }, 280);
+  }
+
+  _run(kind, ev) {
+    const cfg = this._cfg, action = cfg[`${kind}_action`] || (kind === 'tap' ? { action: 'more-info' } : null);
+    if (!action || action.action === 'none') return;
+    let entity = action.entity;
+    if (!entity && LIVE_TYPES.includes(cfg.chart_type)) {
+      const items = this._liveItems || [], box = this._canvas.getBoundingClientRect();
+      entity = items[Math.floor(((ev.clientX - box.left) / box.width) * items.length)]?.entity;
+    }
+    entity = entity || this._series?.find((s) => !s.hidden && s.cfg.entity)?.cfg.entity;
+    this._tip.style.display = 'none';
+    /* Home Assistant sköter själva åtgärden, inklusive bekräftelsedialogen */
+    this.dispatchEvent(new CustomEvent('hass-action', { bubbles: true, composed: true, detail: { action: kind, config: { entity, [`${kind}_action`]: action } } }));
   }
 
   /* aktuellt värde: tillståndet direkt när det går, annars senaste punkten */
@@ -2222,16 +2693,24 @@ class NavetGraphCard extends HTMLElement {
     if (this._range) delete cfg.period;
     if (first && !this._series) this._msg.textContent = LANG[this._lang()].loading;
     try {
-      const win = timeWindow(cfg, this._range);
+      let win = timeWindow(cfg, this._range);
+      const eventWin = this._eventWindow(cfg, win);
+      /* år mot år har ett eget fönster: hela kalenderår ur långtidsstatistiken, per månad */
+      if (cfg.chart_type === 'yearly') {
+        const years = clamp(Math.round(toNum(cfg.years) || 3), 2, 6);
+        win = { start: new Date(new Date().getFullYear() - years + 1, 0, 1).getTime(), end: Date.now() };
+        cfg.period = 'month';
+        cfg.entities = cfg.entities.map((e) => ({ ...e, source: 'statistics', period: 'month' }));
+      }
       const shift = cfg.compare && CARTESIAN.includes(cfg.chart_type) ? (cfg.compare === true || cfg.compare === 'previous' ? win.end - win.start : dur(cfg.compare)) : 0;
       const [series, prev, events] = await Promise.all([
         loadSeries(this._hass, cfg, win), shift ? loadSeries(this._hass, cfg, win, shift) : null,
-        loadEvents(this._hass, cfg, this._eventWindow(cfg, win)).catch(() => []),
+        loadEvents(this._hass, cfg, eventWin).catch(() => []),
       ]);
       if (seq !== this._seq) return;
       this._series = series;
       this._events = events;
-      this._eventWin = this._eventWindow(cfg, win);
+      this._eventWin = eventWin;
       this._win = win;
       this._prevSeries = prev ? prev.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, t: p.t + shift })) })) : null;
       this._loadError = '';
@@ -2301,7 +2780,7 @@ class NavetGraphCard extends HTMLElement {
     const cfg = this._cfg, th = this._theme(), L = LANG[this._lang()];
     this._th = th;
     limitStates = this._hass.states;
-    const card = this._card, st = card.style;
+    const card = this._card;
     card.classList.toggle('themed', !th.auto && !cfg.transparent);
     card.classList.toggle('clear', !!cfg.transparent);
     const vars = {
@@ -2309,7 +2788,16 @@ class NavetGraphCard extends HTMLElement {
       '--ng-bg': cfg.background || th.bg, '--ng-border': th.border || 'none', '--ng-radius': `${cfg.radius ?? th.radius ?? 16}px`,
       '--ng-blur': th.blur ? `blur(${th.blur}px)` : 'none', '--ng-full': th.auto ? th.pop : th.bg,
     };
-    for (const k in vars) st.setProperty(k, vars[k]);
+    /* i ett eget stilblad med låg vikt, så att card-mod kan ändra variablerna */
+    const sheet = this.shadowRoot.querySelector('style.vars');
+    const css = `:where(ha-card){${Object.entries(vars).map(([k, v]) => `${k}:${String(v).replace(/[{};<>]/g, '')}`).join(';')}}`;
+    if (sheet.textContent !== css) sheet.textContent = css;
+    const now = getComputedStyle(card);
+    for (const [key, name] of [['text', '--ng-text'], ['muted', '--ng-muted'], ['grid', '--ng-grid'], ['accent', '--ng-accent']]) {
+      const value = now.getPropertyValue(name).trim();
+      if (value && value !== String(vars[name]).trim()) th[key] = esc(value);
+    }
+    card.classList.toggle('actions', !!cfg.tap_action);
 
     for (const s of this._series) {
       s.color = this._color(s.cfg.color, s.index, th);
@@ -2318,6 +2806,8 @@ class NavetGraphCard extends HTMLElement {
     const type = cfg.chart_type;
 
     /* huvudvärden */
+    const chipBox = this.shadowRoot.querySelector('.chips');
+    if (chipBox) chipBox.style.display = type === 'yearly' || type === 'compass' ? 'none' : '';
     const showValues = cfg.show.header && cfg.show.states !== false && (CARTESIAN.includes(type) || type === 'stat' || cfg.show.states === true);
     this._values.classList.toggle('big', type === 'stat');
     this._values.innerHTML = !showValues ? '' : this._series.filter((s) => !s.cfg.hide_state && s.cfg.show?.in_header !== false).map((s) => {
@@ -2351,7 +2841,7 @@ class NavetGraphCard extends HTMLElement {
     /* diagrammet */
     const W = this._plot.clientWidth || this._width || 380;
     const full = this.shadowRoot.fullscreenElement === card;
-    let H = Number(cfg.height) || { glass: 280, thermometer: 300, branch: 260, battery: 260, plant: 270, bulb: 260, windmill: 260, picture: 280, bullet: Math.max(70, this._series.length * 52), sparkline: 80, stat: 70, ranking: Math.max(80, this._series.length * 38), timeline: this._series.length * 48 + 22, heatmap: 260, calendar: 170 }[type] || 210;
+    let H = Number(cfg.height) || { sankey: 280, windrose: 270, compass: 230, yearly: 230, profile: 220, boxplot: 230, glass: 280, thermometer: 300, branch: 260, battery: 260, plant: 270, bulb: 260, windmill: 260, picture: 280, bullet: Math.max(70, this._series.length * 52), sparkline: 80, stat: 70, ranking: Math.max(80, this._series.length * 38), timeline: this._series.length * 48 + 22, heatmap: 260, calendar: 170 }[type] || 210;
     if (full) H = Math.max(200, window.innerHeight - 190);
     const view = this._zoom || [this._win.start, this._win.end];
     const has = this._series.some((s) => s.points.length);
@@ -2398,7 +2888,7 @@ class NavetGraphCard extends HTMLElement {
     this._zoomBtn.textContent = L.reset;
     this.shadowRoot.querySelectorAll('.chips button').forEach((b) => b.classList.toggle('on', Number(b.dataset.h) === (this._range ?? (cfg.span && cfg.span !== 'rolling' ? 0 : Number(cfg.hours_to_show || 24)))));
 
-    const legendTypes = !['gauge', 'rings', 'tank', 'radar', 'ranking', 'treemap', 'waterfall', 'bullet', 'timeline', 'heatmap', 'calendar', 'clock', 'xy', 'stat', 'sparkline'].includes(type);
+    const legendTypes = !['gauge', 'rings', 'tank', 'radar', 'ranking', 'treemap', 'waterfall', 'bullet', 'sankey', 'windrose', 'compass', 'yearly', 'boxplot', 'timeline', 'heatmap', 'calendar', 'clock', 'xy', 'stat', 'sparkline'].includes(type);
     this._legend.innerHTML = cfg.show.legend && legendTypes && (this._series.length > 1 || ['pie', 'donut', 'rose'].includes(type))
       ? this._series.map((s) => `<button data-i="${s.index}" class="${s.hidden ? 'off' : ''}"><i class="dot" style="background:${s.color}"></i>${esc(s.name)}</button>`).join('') : '';
     if (cfg.show.legend && CARTESIAN.includes(type) && type !== 'sparkline') this._legend.innerHTML += (this._events || []).map((v) => `<span><i class="dot" style="background:${esc(v.color)};border-radius:2px"></i> ${esc(v.name)} (${v.spans.length})</span>`).join('');
@@ -2503,6 +2993,7 @@ class NavetGraphEditor extends HTMLElement {
       this._c = n;
     }
     this._c.entities = (this._c.entities || []).map((e) => (typeof e === 'string' ? { entity: e } : e));
+    for (const k of ['tap_action', 'hold_action', 'double_tap_action']) if (typeof this._c[k] === 'string') this._c[k] = { action: this._c[k] };
     this._render();
   }
 
@@ -2563,7 +3054,33 @@ class NavetGraphEditor extends HTMLElement {
       ${this._field('Jämför med', 'compare', 'select', [['', 'Ingen'], ['previous', 'Föregående period'], ['24h', 'Dagen före'], ['7d', 'Veckan före'], ['365d', 'Året före']])}
       ${this._field('Språk', 'language', 'select', [['', 'Automatiskt'], ['sv', 'Svenska'], ['en', 'English']])}
       ${this._field('Värde i rubrik', 'header_value', 'select', [['', 'Aktuellt'], ['sum', 'Summa'], ['avg', 'Medel'], ['min', 'Min'], ['max', 'Max']])}
-    </div>`;
+    </div>${this._typeOptions(c.chart_type)}${this._actionFields()}`;
+  }
+
+  _actionFields() {
+    const list = [['', 'Standard'], ['more-info', 'Mer information'], ['toggle', 'Slå av/på'], ['navigate', 'Gå till en vy'], ['url', 'Öppna länk'], ['none', 'Inget']];
+    const rows = [['tap_action', 'Vid tryck'], ['hold_action', 'Vid långtryck'], ['double_tap_action', 'Vid dubbeltryck']].map(([key, label]) => {
+      const action = this._c[key]?.action;
+      const choices = action && !list.some(([v]) => v === action) ? [...list, [action, action]] : list;
+      let extra = '';
+      if (action === 'navigate') extra = this._field('Sökväg', `${key}.navigation_path`, 'text', null, '/lovelace/energi');
+      else if (action === 'url') extra = this._field('Länk', `${key}.url_path`, 'text', null, 'https://…');
+      else if (action === 'toggle' || action === 'more-info') extra = this._field('Annan entitet (valfritt)', `${key}.entity`, 'text', true);
+      return `<div class="grid" style="margin-bottom:8px">${this._field(label, `${key}.action`, 'select', choices)}${extra}</div>`;
+    }).join('');
+    return `<h4>Åtgärder och zoom</h4>${rows}<p class="hint">Standard: levande diagram visar information vid tryck, övriga visar verktygstips. Zooma genom att nypa, dra med musen eller hålla Ctrl och rulla.</p>
+      <div class="grid">${this._field('Zoom', 'zoom', 'check')}${this._field('Zooma med hjulet utan Ctrl', 'zoom_wheel', 'check')}</div>`;
+  }
+
+  _typeOptions(type) {
+    const box = (hint, fields = '') => `<h4>${TYPES[type][0]}</h4><p class="hint">${hint}</p>${fields ? `<div class="grid">${fields}</div>` : ''}`;
+    if (type === 'sankey') return box('Varje serie är ett band. Ange Från och Till per entitet under Entiteter för flera steg, annars går alla från samma startnod.', this._field('Startnodens namn', 'flow_root', 'text', null, 'Totalt'));
+    if (type === 'compass') return box('Första entiteten är vindriktningen (grader eller väderstreck), den andra vindhastigheten. En väderentitet räcker ensam.');
+    if (type === 'windrose') return box('Första entiteten är vindriktningen (grader eller väderstreck), den andra vindhastigheten. En väderentitet räcker ensam.', this._field('Antal sektorer', 'sectors', 'select', [['', '16'], ['8', '8']]) + this._field('Hastighetsgränser', 'speed_bins', 'json', null, '[2,5,8,11]'));
+    if (type === 'yearly') return box('Visar den första entiteten månad för månad ur långtidsstatistiken.', this._field('Antal år', 'years', 'number', null, '3'));
+    if (type === 'profile') return box('Medelvärdet för varje klockslag över hela perioden, med lägsta och högsta som band.');
+    if (type === 'boxplot') return box('Spridningen per dag: strecket går från lägsta till högsta, lådan är den mittersta halvan och linjen medianen.');
+    return '';
   }
 
   _entityTab() {
@@ -2583,7 +3100,7 @@ class NavetGraphEditor extends HTMLElement {
         ${this._field('Addera', `entities.${i}.offset_value`, 'number')}
         ${this._field('Min (siffra eller entitet)', `entities.${i}.min`, 'limit')}${this._field('Max (siffra eller entitet)', `entities.${i}.max`, 'limit')}
         ${this._field('Invertera', `entities.${i}.invert`, 'check')}${this._field('Dölj i rubrik', `entities.${i}.hide_state`, 'check')}
-      </div>${String(e.entity || '').startsWith('weather.') ? `<h4>Väderprognos</h4><div class="grid">
+      </div>${this._c.chart_type === 'sankey' ? `<h4>Flöde</h4><div class="grid">${this._field('Från', `entities.${i}.flow_from`, 'text', null, 'Sol')}${this._field('Till', `entities.${i}.flow_to`, 'text', null, 'Huset')}</div>` : ''}${String(e.entity || '').startsWith('weather.') ? `<h4>Väderprognos</h4><div class="grid">
         ${this._field('Prognosvärde', `entities.${i}.forecast`, 'select', [['', 'Temperatur'], ...WEATHER_FIELDS.slice(1)])}
         ${this._field('Prognostyp', `entities.${i}.forecast_type`, 'select', [['', 'Auto'], ['hourly', 'Per timme'], ['daily', 'Per dag'], ['twice_daily', 'Två gånger per dag']])}</div>` : `<h4>Elkostnad (energimätare)</h4><div class="grid">
         ${this._field('Pris: entitet eller fast kr/kWh', `entities.${i}.price`, 'text', true)}
@@ -2676,7 +3193,7 @@ class NavetGraphEditor extends HTMLElement {
       const [, conf, series] = PRESETS[Number(el.dataset.preset)];
       const { type, entities } = this._c;
       /* behåll kortets placering och synlighet */
-      const keep = Object.fromEntries(['grid_options', 'layout_options', 'view_layout', 'visibility', 'events', 'events_hours', 'currency', 'visual', 'alert_above', 'alert_below', 'motion', 'rpm_min', 'rpm_max', 'spin_reverse', 'anim_speed', 'anim_strength', 'anim_bubbles', 'anim_response'].filter((k) => this._c[k] !== undefined).map((k) => [k, this._c[k]]));
+      const keep = Object.fromEntries(['grid_options', 'layout_options', 'view_layout', 'visibility', 'card_mod', 'tap_action', 'hold_action', 'double_tap_action', 'zoom', 'zoom_wheel', 'events', 'events_hours', 'currency', 'visual', 'alert_above', 'alert_below', 'motion', 'rpm_min', 'rpm_max', 'spin_reverse', 'anim_speed', 'anim_strength', 'anim_bubbles', 'anim_response'].filter((k) => this._c[k] !== undefined).map((k) => [k, this._c[k]]));
       const list = entities.length ? entities : [{}];
       const language = this._c.language;
       this._c = { type, ...keep, ...(language ? { language } : {}), ...clone(conf), entities: list.map((e) => {
@@ -2699,7 +3216,9 @@ class NavetGraphEditor extends HTMLElement {
       }
       el.style.borderColor = '';
       this._set(el.dataset.p, v);
-      this._emit(false);
+      const action = el.dataset.p.match(/^(\w+_action)\.action$/)?.[1];
+      if (action && !v) delete this._c[action];
+      this._emit(!!action);
     }));
   }
 }
@@ -2778,7 +3297,7 @@ Object.assign(NavetGraphEditor.prototype, {
   _visualTab() {
     const c = this._c, type = c.chart_type, v = c.visual || {}, mode = v.mode || 'reveal';
     const common = `<div class="grid">${this._field('Värde vid tomt/lägst', 'min', 'limit', null, type === 'thermometer' ? '-30' : '0')}${this._field('Värde vid fullt/högst', 'max', 'limit', null, type === 'thermometer' ? '40' : '100')}
-      ${this._field('Rörelser', 'motion', 'select', [['', 'Fulla'], ['calm', 'Lugna'], ['off', 'Av']])}${this._field('Vid tryck', 'tap_action', 'select', [['', 'Visa information'], ['toggle', 'Slå av/på'], ['none', 'Inget']])}
+      ${this._field('Rörelser', 'motion', 'select', [['', 'Fulla'], ['calm', 'Lugna'], ['off', 'Av']])}
       ${type === 'glass' || (type === 'picture' && mode === 'liquid') ? this._field('Dryck', 'liquid', 'select', Object.entries(LIQUIDS).map(([k, l]) => [k === 'beer' ? '' : k, l[0]])) : ''}
       ${this._field('Vänd skalan', 'reverse', 'check')}</div><p class="hint">Lägst och högst kan vara en siffra eller en entitet.</p>`;
     const spins = type === 'windmill' || (type === 'picture' && mode === 'spin');
@@ -2882,6 +3401,15 @@ function pickStub(hass, type) {
   if (type === 'branch') return { ...c, entities: first(dc('humidity', 'moisture', 'weight', 'battery'), 1) };
   if (type === 'bulb') { const light = dc('illuminance'); return light.length ? { ...c, max: 1000, entities: light.slice(0, 1) } : { ...c, entities: first(percent, 1) }; }
   if (type === 'windmill') { const wind = dc('wind_speed'); return wind.length ? { ...c, max: 20, entities: wind.slice(0, 1) } : { ...c, entities: first(percent, 1) }; }
+  if (type === 'compass' || type === 'windrose') {
+    const bearing = ids.filter((id) => id.startsWith('sensor.') && (states[id].attributes.device_class === 'wind_direction' || /wind.*(dir|bear)|vindriktning/i.test(id)));
+    const weather = ids.filter((id) => id.startsWith('weather.') && states[id].attributes.wind_bearing !== undefined);
+    return { ...c, entities: bearing.length ? [bearing[0], ...dc('wind_speed').slice(0, 1)] : weather.slice(0, 1) };
+  }
+  if (type === 'sankey') return { ...c, ...(energy.length ? { source: 'statistics', period: 'day', hours_to_show: 168, entities: energy.slice(0, 5) } : { entities: first(any, 3) }) };
+  if (type === 'yearly') return { ...c, entities: energy.length ? energy.slice(0, 1) : first(temp, 1) };
+  if (type === 'profile') return { ...c, hours_to_show: 168, entities: first(temp, 1) };
+  if (type === 'boxplot') return { ...c, hours_to_show: 168, entities: first(temp, 1) };
   if (type === 'bullet') return { ...c, target: 70, entities: first(percent, 3) };
   if (['treemap', 'waterfall'].includes(type)) return { ...c, ...(energy.length ? { source: 'statistics', period: 'day', hours_to_show: 168, entities: energy.slice(0, 5) } : { entities: first(any, 4) }) };
   if (['gauge', 'tank'].includes(type)) c.entities = first(percent, 1);
@@ -3353,13 +3881,27 @@ const GUIDE = {
     ])}
 <h4>Mönster</h4>${gTable(['Typ', 'Bra till'], [
       ['Värmekarta', 'Timme för timme över flera dagar'], ['Kalender', 'Ett värde per dag över lång tid'], ['Dygnsklocka', 'Hur dygnet ser ut'], ['Tidslinje', 'När något var på eller av'], ['Histogram', 'Hur ofta olika värden förekommer'], ['Samband X/Y', 'Två entiteter mot varandra (första är X, andra Y)'],
-    ])}`],
+    ])}
+<h4>Flöden, vind och spridning</h4>${gTable(['Typ', 'Bra till'], [
+      ['Flöden (Sankey)', 'Vart energin går. Varje entitet är ett band.'], ['Vindros', 'Hur ofta det blåst från olika håll, och hur hårt'], ['Kompass', 'Vindriktning och hastighet just nu'], ['År mot år', 'Samma månad jämförd mellan 2 till 6 år'], ['Dygnsprofil', 'Hur ett typiskt dygn ser ut, timme för timme'], ['Lådagram', 'Spridning per dag: lägsta, median, högsta'],
+    ])}
+<p><b>Flöden</b> i flera steg: ange <code>flow_from</code> och <code>flow_to</code> per entitet.</p>
+${gCode(`chart_type: sankey
+hours_to_show: 24
+source: statistics
+period: hour
+entities:
+  - {entity: sensor.sol_energi, flow_from: Sol, flow_to: Huset}
+  - {entity: sensor.kopt_energi, flow_from: Elnätet, flow_to: Huset}
+  - {entity: sensor.varmepump_energi, flow_from: Huset, flow_to: Värmepump}
+  - {entity: sensor.laddbox_energi, flow_from: Huset, flow_to: Bilen}`)}
+<p><b>Vind:</b> första entiteten är riktningen (grader eller väderstreck), den andra hastigheten. En <code>weather.</code>-entitet räcker ensam. <b>År mot år</b> kräver att entiteten har långtidsstatistik.</p>`],
     ['Levande diagram', `
 <p>Dessa följer värdet med animation. Ställ <b>Värde vid tomt/lägst</b> och <b>Värde vid fullt/högst</b> under fliken <b>Bild</b>. Standard är 0 och 100, för termometern −30 till 40 °C.</p>
 ${gTable(['Typ', 'Vad som händer'], [
       ['Ölglas', 'Nivå, skum och bubblor. 11 drycker att välja på.'], ['Termometer', 'Pelaren följer värdet. Snö vid 0 °C och kallare, värmedaller från 25 °C.'], ['Trädgren', 'Grenen hänger mer ju högre värdet är.'], ['Batteri', 'Nivå i grönt, gult eller rött. Blixt när värdet stiger.'], ['Planta', 'Frisk eller slokande. Droppar när värdet stiger.'], ['Glödlampa', 'Lyser starkare med värdet.'], ['Vindkraftverk', 'Snurrar efter värdet.'], ['Egen bild', 'Din egen eller Geminis bild, animerad av kortet.'],
     ])}
-<p><b>Vänd skalan</b> gör att högt värde ger tomt. <b>Vid tryck</b> visar information, slår av/på enheten eller gör inget. <b>Testa värde</b> i byggaren (på den här sidan) låter dig dra ett reglage och se resultatet.</p>`],
+<p><b>Vänd skalan</b> gör att högt värde ger tomt. Tryckåtgärder ställs in under fliken <b>Diagram</b>. <b>Testa värde</b> i byggaren (på den här sidan) låter dig dra ett reglage och se resultatet.</p>`],
     ['Gränser från entiteter', `
 <p>Lägsta och högsta värde, mål och larmgränser kan vara en siffra <b>eller en entitet</b>. Ändras entiteten följer kortet med.</p>
 ${gCode(`min: input_number.apple_min
@@ -3463,10 +4005,31 @@ ${gCode(`events:
     ['Använda kortet', `
 <ul>
 <li>Peka eller tryck för att se exakta värden.</li>
-<li>Dra med musen för att zooma. Dubbelklicka för att återställa.</li>
+<li><b>Zooma</b> (diagram med tidsaxel): nyp med två fingrar, dra med musen eller håll Ctrl och rulla. Dra med ett finger för att flytta i en inzoomad graf.</li>
+<li>Dubbeltryck eller knappen <b>Återställ zoom</b> visar hela perioden igen.</li>
 <li>Tryck på förklaringen för att dölja eller visa en serie.</li>
 <li>Menyn ⋮: uppdatera, exportera CSV, spara som bild, helskärm.</li>
 </ul>`],
+    ['Tryckåtgärder och card-mod', `
+<p>Ställ in under fliken <b>Diagram</b> → <b>Åtgärder och zoom</b>, eller i YAML som i Home Assistants egna kort. Bekräftelse och <code>perform-action</code> fungerar i YAML.</p>
+${gCode(`tap_action: {action: more-info}
+hold_action: {action: navigate, navigation_path: /lovelace/energi}
+double_tap_action:
+  action: perform-action
+  perform_action: switch.toggle
+  target: {entity_id: switch.varmare}
+  confirmation: true`)}
+<p>Utan inställning visar levande diagram information vid tryck, och övriga diagram verktygstips. Är grafen inzoomad återställer dubbeltryck zoomen först.</p>
+<p><b>card-mod:</b> lägg <code>card_mod:</code> direkt på kortet. Färgerna kan ändras med <code>--ng-text</code>, <code>--ng-muted</code>, <code>--ng-grid</code> och <code>--ng-accent</code>.</p>
+${gCode(`card_mod:
+  style: |
+    ha-card {
+      background: #101820;
+      border-radius: 4px;
+      --ng-text: #ffffff;
+      --ng-muted: #8fa3b8;
+    }
+    .title { color: orange; }`)}`],
     ['Flytta från ApexCharts', `
 <p>Byt bara <code>type: custom:apexcharts-card</code> till <code>type: custom:navet-graph-card</code>.</p>
 <p><b>Översätts:</b> series, graph_span, header.title, span.start, group_by, column/line/area, curve, stroke_width, transform, invert, statistics, now, yaxis min/max, data_generator.</p>
@@ -3534,13 +4097,27 @@ ${gCode(`events:
     ])}
 <h4>Patterns</h4>${gTable(['Type', 'Good for'], [
       ['Heatmap', 'Hour by hour over several days'], ['Calendar', 'One value per day over a long time'], ['24h clock', 'What a day looks like'], ['Timeline', 'When something was on or off'], ['Histogram', 'How often values occur'], ['X/Y correlation', 'Two entities against each other (first is X, second Y)'],
-    ])}`],
+    ])}
+<h4>Flows, wind and spread</h4>${gTable(['Type', 'Good for'], [
+      ['Sankey (flows)', 'Where the energy goes. Each entity is a band.'], ['Wind rose', 'How often the wind came from each direction, and how hard'], ['Compass', 'Wind direction and speed right now'], ['Year over year', 'The same month compared across 2 to 6 years'], ['Daily profile', 'What a typical day looks like, hour by hour'], ['Box plot', 'Spread per day: lowest, median, highest'],
+    ])}
+<p><b>Sankey</b> with several steps: set <code>flow_from</code> and <code>flow_to</code> per entity.</p>
+${gCode(`chart_type: sankey
+hours_to_show: 24
+source: statistics
+period: hour
+entities:
+  - {entity: sensor.solar_energy, flow_from: Solar, flow_to: House}
+  - {entity: sensor.grid_energy, flow_from: Grid, flow_to: House}
+  - {entity: sensor.heatpump_energy, flow_from: House, flow_to: Heat pump}
+  - {entity: sensor.charger_energy, flow_from: House, flow_to: Car}`)}
+<p><b>Wind:</b> the first entity is direction (degrees or compass point), the second speed. A <code>weather.</code> entity is enough on its own. <b>Year over year</b> needs an entity with long-term statistics.</p>`],
     ['Living charts', `
 <p>These follow the value with animation. Set <b>Value at empty/lowest</b> and <b>Value at full/highest</b> on the <b>Image</b> tab. Default is 0 and 100; the thermometer uses −30 to 40 °C.</p>
 ${gTable(['Type', 'What happens'], [
       ['Beer glass', 'Level, foam and bubbles. 11 drinks to choose from.'], ['Thermometer', 'The column follows the value. Snow at 0 °C and below, heat shimmer from 25 °C.'], ['Tree branch', 'Droops more the higher the value.'], ['Battery', 'Level in green, yellow or red. Bolt while rising.'], ['Plant', 'Healthy or wilting. Drops while rising.'], ['Light bulb', 'Glows brighter with the value.'], ['Wind turbine', 'Spins by value.'], ['Own picture', 'Your own or Gemini image, animated by the card.'],
     ])}
-<p><b>Reverse scale</b> makes a high value empty. <b>On tap</b> shows info, toggles the device or does nothing. <b>Try a value</b> in the builder (on this page) lets you drag a slider and see the result.</p>`],
+<p><b>Reverse scale</b> makes a high value empty. Tap actions are set on the <b>Chart</b> tab. <b>Try a value</b> in the builder (on this page) lets you drag a slider and see the result.</p>`],
     ['Limits from entities', `
 <p>Lowest and highest value, target and alert limits can be a number <b>or an entity</b>. When the entity changes, the card follows.</p>
 ${gCode(`min: input_number.apple_min
@@ -3644,10 +4221,31 @@ ${gCode(`events:
     ['Using a card', `
 <ul>
 <li>Hover or tap to see exact values.</li>
-<li>Drag with the mouse to zoom. Double-click to reset.</li>
+<li><b>Zoom</b> (charts with a time axis): pinch with two fingers, drag with the mouse or hold Ctrl while scrolling. Drag with one finger to move around a zoomed chart.</li>
+<li>Double tap or the <b>Reset zoom</b> button shows the whole period again.</li>
 <li>Tap the legend to hide or show a series.</li>
 <li>Menu ⋮: refresh, export CSV, save as image, fullscreen.</li>
 </ul>`],
+    ['Tap actions and card-mod', `
+<p>Set them on the <b>Chart</b> tab → <b>Actions and zoom</b>, or in YAML as in the built-in Home Assistant cards. Confirmation and <code>perform-action</code> work in YAML.</p>
+${gCode(`tap_action: {action: more-info}
+hold_action: {action: navigate, navigation_path: /lovelace/energy}
+double_tap_action:
+  action: perform-action
+  perform_action: switch.toggle
+  target: {entity_id: switch.heater}
+  confirmation: true`)}
+<p>Without settings, living charts show info on tap and other charts show a tooltip. On a zoomed chart a double tap resets the zoom first.</p>
+<p><b>card-mod:</b> put <code>card_mod:</code> straight on the card. Colors can be changed with <code>--ng-text</code>, <code>--ng-muted</code>, <code>--ng-grid</code> and <code>--ng-accent</code>.</p>
+${gCode(`card_mod:
+  style: |
+    ha-card {
+      background: #101820;
+      border-radius: 4px;
+      --ng-text: #ffffff;
+      --ng-muted: #8fa3b8;
+    }
+    .title { color: orange; }`)}`],
     ['Moving from ApexCharts', `
 <p>Just change <code>type: custom:apexcharts-card</code> to <code>type: custom:navet-graph-card</code>.</p>
 <p><b>Translated:</b> series, graph_span, header.title, span.start, group_by, column/line/area, curve, stroke_width, transform, invert, statistics, now, yaxis min/max, data_generator.</p>
