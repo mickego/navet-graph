@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 /* ---------- grund: hjälpfunktioner, språk, teman, konfiguration ---------- */
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -3159,7 +3159,7 @@ class NavetGraphEditor extends HTMLElement {
       ${this._field('Jämför med', 'compare', 'select', [['', 'Ingen'], ['previous', 'Föregående period'], ['24h', 'Dagen före'], ['7d', 'Veckan före'], ['365d', 'Året före']])}
       ${this._field('Språk', 'language', 'select', [['', 'Automatiskt'], ['sv', 'Svenska'], ['en', 'English']])}
       ${this._field('Värde i rubrik', 'header_value', 'select', [['', 'Aktuellt'], ['sum', 'Summa'], ['avg', 'Medel'], ['min', 'Min'], ['max', 'Max']])}
-    </div>${this._typeOptions(c.chart_type)}${this._actionFields()}${this._controlFields()}`;
+    </div>${this._typeOptions(c.chart_type)}${this._actionFields()}`;
   }
 
   _controlFields() {
@@ -3304,9 +3304,9 @@ class NavetGraphEditor extends HTMLElement {
 
   _render() {
     if (!this._c) return;
-    const tabs = [['preset', 'Mallar'], ['chart', 'Diagram'], ['entity', `Serier (${this._c.entities.length})`], ...(LIVE_TYPES.includes(this._c.chart_type) ? [['visual', 'Bild']] : []), ['events', 'Händelser'], ['style', 'Utseende'], ['axis', 'Axlar & trösklar']];
+    const tabs = [['preset', 'Mallar'], ['chart', 'Diagram'], ['entity', `Serier (${this._c.entities.length})`], ...(LIVE_TYPES.includes(this._c.chart_type) ? [['visual', 'Bild']] : []), ['controls', `Kontroller${(this._c.controls || []).length ? ` (${this._c.controls.length})` : ''}`], ['events', 'Händelser'], ['style', 'Utseende'], ['axis', 'Axlar & trösklar']];
     if (this._tab === 'visual' && !LIVE_TYPES.includes(this._c.chart_type)) this._tab = 'chart';
-    const body = { preset: () => this._presetTab(), chart: () => this._chartTab(), entity: () => this._entityTab(), style: () => this._styleTab(), events: () => this._eventTab(), visual: () => this._visualTab(), axis: () => this._axisTab() }[this._tab]();
+    const body = { preset: () => this._presetTab(), chart: () => this._chartTab(), entity: () => this._entityTab(), style: () => this._styleTab(), events: () => this._eventTab(), visual: () => this._visualTab(), controls: () => this._controlFields(), axis: () => this._axisTab() }[this._tab]();
     this.shadowRoot.innerHTML = `<style>${ECSS}</style><div class="tabs">${tabs.map(([k, t]) => `<button class="${this._tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>${body}
       <datalist id="ids">${Object.keys(this._hass?.states || {}).sort().map((id) => `<option value="${esc(id)}">${esc(this._hass.states[id].attributes.friendly_name || '')}</option>`).join('')}</datalist>`;
     translateDom(this.shadowRoot, this._lang);
@@ -4168,7 +4168,7 @@ ${gCode(`events:
 <li>Menyn ⋮: uppdatera, exportera CSV, spara som bild, helskärm.</li>
 </ul>`],
     ['Kontroller: knappar och reglage', `
-<p>Lägg på/av-knappar, reglage och knappar <b>ovanpå diagrammet</b>, på alla korttyper. Läget anges i procent av ytan (<code>x</code> från vänster, <code>y</code> uppifrån). Ställ in under <b>Diagram → Kontroller</b>: <b>dra</b> kontrollerna på ytan för att placera dem och välj åtgärd för knappar i rullgardiner.</p>
+<p>Lägg på/av-knappar, reglage och knappar <b>ovanpå diagrammet</b>, på alla korttyper. Läget anges i procent av ytan (<code>x</code> från vänster, <code>y</code> uppifrån). Ställ in under fliken <b>Kontroller</b>: <b>dra</b> kontrollerna på ytan för att placera dem och välj åtgärd för knappar i rullgardiner.</p>
 ${gTable(['Typ', 'Fungerar med'], [
       ['toggle', 'Lampor, brytare, fläktar, lås, input_boolean med mera. Visar läget.'], ['slider', 'input_number, number, light (ljusstyrka), fan (hastighet), cover (läge), media_player (volym), climate (temperatur)'], ['button', 'button, script, scene, automation, eller valfri åtgärd med <code>tap_action</code>'],
     ])}
@@ -4402,7 +4402,7 @@ ${gCode(`events:
 <li>Menu ⋮: refresh, export CSV, save as image, fullscreen.</li>
 </ul>`],
     ['Controls: buttons and sliders', `
-<p>Place on/off switches, sliders and buttons <b>on top of the chart</b>, on every card type. Position is in percent of the area (<code>x</code> from the left, <code>y</code> from the top). Set them on <b>Chart → Controls</b>: <b>drag</b> the controls on the area to place them and pick a button action from dropdowns.</p>
+<p>Place on/off switches, sliders and buttons <b>on top of the chart</b>, on every card type. Position is in percent of the area (<code>x</code> from the left, <code>y</code> from the top). Set them on the <b>Controls</b> tab: <b>drag</b> the controls on the area to place them and pick a button action from dropdowns.</p>
 ${gTable(['Type', 'Works with'], [
       ['toggle', 'Lights, switches, fans, locks, input_boolean and more. Shows the state.'], ['slider', 'input_number, number, light (brightness), fan (speed), cover (position), media_player (volume), climate (temperature)'], ['button', 'button, script, scene, automation, or any action with <code>tap_action</code>'],
     ])}
