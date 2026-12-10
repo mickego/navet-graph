@@ -1,4 +1,5 @@
 """Navet Graph: serverar diagramkortet och laddar det automatiskt i gränssnittet."""
+import json
 from pathlib import Path
 
 from homeassistant.components import panel_custom
@@ -12,7 +13,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 DOMAIN = "navet_graph"
-VERSION = "1.7.0"
+# versionen hämtas ur manifest.json så att webbläsaren alltid hämtar nya filen efter en uppdatering
+VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")).get("version", "0")
 BASE = "/navet_graph_files"
 URL = f"{BASE}/navet-graph.js?v={VERSION}"
 PANEL = "navet-graph"

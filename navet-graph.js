@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 /* ---------- grund: hjälpfunktioner, språk, teman, konfiguration ---------- */
-const VERSION = '2.1.2';
+const VERSION = '2.1.3';
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
