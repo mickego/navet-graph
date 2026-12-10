@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 /* ---------- grund: hjälpfunktioner, språk, teman, konfiguration ---------- */
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -3037,7 +3037,7 @@ class NavetGraphCard extends HTMLElement {
 /* ---------- visuell editor ---------- */
 const ECSS = `
 :host{display:block;color:var(--primary-text-color)}
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--divider-color);margin-bottom:12px;overflow-x:auto}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--divider-color);margin-bottom:12px;flex-wrap:wrap}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .tabs button{padding:9px 12px;border-bottom:2px solid transparent;white-space:nowrap;color:var(--secondary-text-color)}
 .tabs button.on{border-color:var(--primary-color);color:var(--primary-color);font-weight:600}
