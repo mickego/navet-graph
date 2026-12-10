@@ -138,6 +138,17 @@ max: sensor.peak_power
 entities: [sensor.power]
 ```
 
+## Controls
+
+Put on/off switches, sliders and buttons on top of any chart (position in percent):
+
+```yaml
+controls:
+  - {type: toggle, entity: switch.fan, x: 85, y: 12}
+  - {type: slider, entity: fan.living_room, x: 50, y: 92, width: 60}
+  - {type: button, name: Boost, x: 15, y: 12, tap_action: {action: perform-action, perform_action: script.boost}}
+```
+
 ## Zoom, tap actions and card-mod
 
 Zoom charts with a time axis by pinching, dragging with the mouse or Ctrl + scroll (`zoom_wheel: true` removes the need for Ctrl, `zoom: false` turns zoom off).

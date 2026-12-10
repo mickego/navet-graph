@@ -25,6 +25,12 @@ Svenska och engelska. Följer Home Assistants språk. Kan väljas på Navet Grap
 
 **English:** copy `custom_components/navet_graph` to `/config/custom_components/`, restart, add the **Navet Graph** integration, reload the browser. Open **Navet Graph** in the sidebar.
 
+## Nytt i 2.1
+Dra och släpp för att placera kontroller, och rullgardiner för knappåtgärder.
+
+## Nytt i 2.0: kontroller
+`controls:` lägger på/av-knappar, reglage och knappar ovanpå valfritt diagram. Se guiden.
+
 ## Nytt i 1.9: fingerzoom, tryckåtgärder och card-mod
 Nyp för att zooma. `tap_action`, `hold_action` och `double_tap_action` fungerar som i Home Assistants egna kort. card-mod fungerar utan `!important`.
 

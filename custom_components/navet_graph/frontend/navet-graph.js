@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 /* ---------- grund: hjälpfunktioner, språk, teman, konfiguration ---------- */
-const VERSION = '1.9.0';
+const VERSION = '2.1.0';
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -216,6 +216,8 @@ function normalize(raw) {
     if (o.invert === undefined && c.invert) o.invert = true;
     return o;
   });
+  c.controls = (Array.isArray(c.controls) ? c.controls : []).filter((o) => o && typeof o === 'object');
+  if (!c.controls.length) delete c.controls;
   /* tap_action får skrivas kort ("toggle") eller som i Home Assistants egna kort */
   for (const k of ['tap_action', 'hold_action', 'double_tap_action']) {
     if (typeof c[k] === 'string') c[k] = { action: c[k] };
@@ -252,6 +254,10 @@ const uiLang = (hass, cfg) => {
   return String(l).startsWith('sv') ? 'sv' : 'en';
 };
 const EN = {
+  'Dra dem på ytan nedan för att placera dem, eller skriv in procent. Ytan är ungefärlig, kontrollera i kortet.': 'Drag them on the area below to place them, or type percentages. The area is approximate, check in the card.',
+  'Åtgärd': 'Action', 'Automatiskt (efter entitet)': 'Automatic (by entity)', 'Anropa tjänst': 'Call service', 'Tjänst': 'Service', 'Mål (entitet)': 'Target (entity)', 'Data (JSON)': 'Data (JSON)', 'Be om bekräftelse': 'Ask for confirmation',
+  'Kontroller': 'Controls', 'På/av-knapp': 'On/off switch', 'Reglage': 'Slider', 'Knapp': 'Button', 'Typ': 'Type', 'Vågrätt läge (0–100 %)': 'Horizontal position (0–100 %)', 'Lodrätt läge (0–100 %)': 'Vertical position (0–100 %)', 'Bredd (%)': 'Width (%)', 'Lägsta': 'Lowest', 'Högsta': 'Highest', 'Steg': 'Step', 'Vid tryck (JSON, valfritt)': 'On tap (JSON, optional)', 'Lägg till kontroll': 'Add control',
+  'Lägg på/av-knappar, reglage och knappar ovanpå diagrammet. Läget anges i procent av ytan.': 'Place on/off switches, sliders and buttons on top of the chart. Position is given in percent of the area.',
   'Åtgärder och zoom': 'Actions and zoom', 'Vid långtryck': 'On hold', 'Vid dubbeltryck': 'On double tap', 'Standard': 'Default', 'Mer information': 'More info', 'Gå till en vy': 'Go to a view', 'Öppna länk': 'Open link', 'Sökväg': 'Path', 'Länk': 'Link', 'Annan entitet (valfritt)': 'Other entity (optional)', 'Zoom': 'Zoom', 'Zooma med hjulet utan Ctrl': 'Wheel zoom without Ctrl',
   'Standard: levande diagram visar information vid tryck, övriga visar verktygstips. Zooma genom att nypa, dra med musen eller hålla Ctrl och rulla.': 'Default: living charts show info on tap, others show a tooltip. Zoom by pinching, dragging with the mouse or holding Ctrl while scrolling.',
   'Flöden (Sankey)': 'Sankey (flows)', 'Vindros': 'Wind rose', 'Kompass': 'Compass', 'År mot år': 'Year over year', 'Dygnsprofil': 'Daily profile', 'Lådagram': 'Box plot',
@@ -2224,7 +2230,21 @@ ha-card{position:relative;overflow:hidden;height:100%;box-sizing:border-box;disp
 :where(ha-card.themed){background:var(--ng-bg);border:var(--ng-border);border-radius:var(--ng-radius);backdrop-filter:var(--ng-blur);-webkit-backdrop-filter:var(--ng-blur)}
 :where(ha-card.clear){background:none;border:none;box-shadow:none}
 .plot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
 .actions svg{cursor:pointer}
+.controls{position:absolute;inset:0;pointer-events:none;z-index:3}
+.ctl{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ng-text);background:color-mix(in srgb,var(--ng-pop) 82%,transparent);border:1px solid var(--ng-grid);border-radius:99px;padding:5px 10px;backdrop-filter:blur(6px);max-width:92%;box-sizing:border-box;touch-action:manipulation}
+.ctl.off .sw{background:var(--ng-grid)}
+.ctl .sw{width:34px;height:20px;border-radius:99px;background:var(--ng-accent);position:relative;flex:none;transition:background .2s}
+.ctl .sw::after{content:'';position:absolute;top:2px;left:16px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.ctl.off .sw::after{left:2px}
+.ctl button{display:flex;align-items:center;gap:8px;color:inherit}
+.ctl.btn button{font-weight:600}
+.ctl.slider{border-radius:14px;flex-direction:column;align-items:stretch;gap:2px;padding:6px 12px}
+.ctl.slider .top{display:flex;justify-content:space-between;gap:10px;color:var(--ng-muted)}
+.ctl.slider .top b{color:var(--ng-text);font-variant-numeric:tabular-nums}
+.ctl input[type=range]{width:100%;margin:2px 0;accent-color:var(--ng-accent);touch-action:pan-y}
+.ctl.na{opacity:.5}
 ha-card:fullscreen{padding:24px;border-radius:0;background:var(--ng-full)}
 .head{display:flex;align-items:center;gap:8px;min-height:24px}
 .head ha-icon{color:var(--ng-accent)}
@@ -2345,6 +2365,7 @@ class NavetGraphCard extends HTMLElement {
     }
     if ((this._cfg.events || []).some((v) => v?.entity && hass.states[v.entity] !== old.states[v.entity])) reload = true;
     if (reload && !this._pending) this._pending = setTimeout(() => { this._pending = null; this._load(false); }, 15000);
+    this._updateControls();
     if (changed && !this._frame) this._frame = setTimeout(() => { this._frame = null; this._render(); }, 500);
   }
 
@@ -2379,7 +2400,7 @@ class NavetGraphCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${CSS}</style><style class="vars"></style><ha-card>
       ${head ? `<div class="head">${c.icon ? `<ha-icon icon="${esc(c.icon)}"></ha-icon>` : ''}<div class="title">${esc(c.title || '')}</div>
         ${chips ? `<div class="chips">${chips}</div>` : ''}${c.show.menu ? `<button class="dots" title="${tr('Meny', uiLang(this._hass, c))}">⋮</button>` : ''}</div><div class="menu"></div>` : ''}
-      <div class="values"></div><div class="plot"><svg></svg><canvas class="live" hidden></canvas><div class="tip"></div><div class="msg"></div><button class="zoom"></button></div>
+      <div class="values"></div><div class="plot"><svg></svg><canvas class="live" hidden></canvas><div class="tip"></div><div class="controls"></div><div class="msg"></div><button class="zoom"></button></div>
       <div class="legend"></div><div class="events"></div><div class="err"></div></ha-card>`;
     for (const m of mods) {
       this.shadowRoot.appendChild(m);
@@ -2392,6 +2413,7 @@ class NavetGraphCard extends HTMLElement {
     this._animate = c.animate !== false;
     this._scene?.stop(); this._scene?.io?.disconnect(); this._scene = null;
     this._canvas = $('canvas');
+    this._ctlBox = $('.controls'); this._ctlKey = '';
     this._strip = $('.events');
     this._strip.addEventListener('click', (ev) => {
       const id = ev.target.closest('[data-ev]')?.dataset.ev;
@@ -2447,6 +2469,85 @@ class NavetGraphCard extends HTMLElement {
       this._modAdded.observe(this.shadowRoot, { childList: true });
     }
     watch();
+  }
+
+  /* ----- kontroller: på/av, reglage och knappar ovanpå diagrammet ----- */
+  _slider(c) {
+    const st = this._hass.states[c.entity], a = st?.attributes || {}, d = String(c.entity).split('.')[0];
+    const own = (k, v) => (toNum(c[k]) ?? v);
+    const n = (v) => toNum(v);
+    const def = {
+      input_number: { min: n(a.min) ?? 0, max: n(a.max) ?? 100, step: n(a.step) ?? 1, val: n(st?.state), call: (v) => ['input_number', 'set_value', { value: v }] },
+      number: { min: n(a.min) ?? 0, max: n(a.max) ?? 100, step: n(a.step) ?? 1, val: n(st?.state), call: (v) => ['number', 'set_value', { value: v }] },
+      light: { min: 0, max: 100, step: 1, val: st?.state === 'on' ? Math.round(((n(a.brightness) ?? 0) / 255) * 100) : 0, unit: '%', call: (v) => (v ? ['light', 'turn_on', { brightness_pct: v }] : ['light', 'turn_off', {}]) },
+      fan: { min: 0, max: 100, step: n(a.percentage_step) ?? 1, val: st?.state === 'on' ? n(a.percentage) ?? 0 : 0, unit: '%', call: (v) => ['fan', 'set_percentage', { percentage: v }] },
+      cover: { min: 0, max: 100, step: 1, val: n(a.current_position), unit: '%', call: (v) => ['cover', 'set_cover_position', { position: v }] },
+      media_player: { min: 0, max: 100, step: 1, val: a.volume_level !== undefined ? Math.round(a.volume_level * 100) : null, unit: '%', call: (v) => ['media_player', 'volume_set', { volume_level: v / 100 }] },
+      climate: { min: n(a.min_temp) ?? 5, max: n(a.max_temp) ?? 35, step: n(a.target_temp_step) ?? 0.5, val: n(a.temperature), unit: '°', call: (v) => ['climate', 'set_temperature', { temperature: v }] },
+    }[d] || { min: 0, max: 100, step: 1, val: n(st?.state), call: (v) => ['input_number', 'set_value', { value: v }] };
+    return { ...def, min: own('min', def.min), max: own('max', def.max), step: own('step', def.step), unit: c.unit ?? def.unit ?? a.unit_of_measurement ?? '' };
+  }
+
+  _ctlName(c) { return c.name || this._hass.states[c.entity]?.attributes?.friendly_name || c.entity || ''; }
+
+  _updateControls() {
+    const list = this._cfg?.controls || [], box = this._ctlBox;
+    if (!box || !this._hass) return;
+    const key = JSON.stringify(list) + this._lang();
+    if (key !== this._ctlKey) {
+      this._ctlKey = key;
+      box.innerHTML = list.map((c, i) => {
+        const pos = `left:${clamp(toNum(c.x) ?? 50, 0, 100)}%;top:${clamp(toNum(c.y) ?? 90, 0, 100)}%`;
+        const w = c.type === 'slider' ? `;width:${clamp(toNum(c.width) ?? 50, 15, 100)}%` : '';
+        if (c.type === 'slider') return `<div class="ctl slider" data-i="${i}" style="${pos}${w}"><div class="top"><span class="nm"></span><b class="val"></b></div><input type="range"></div>`;
+        if (c.type === 'button') return `<div class="ctl btn" data-i="${i}" style="${pos}"><button><ha-icon icon="${esc(c.icon || 'mdi:gesture-tap')}"></ha-icon><span class="nm"></span></button></div>`;
+        return `<div class="ctl tgl" data-i="${i}" style="${pos}"><button><span class="sw"></span><span class="nm"></span></button></div>`;
+      }).join('');
+      box.querySelectorAll('.ctl').forEach((el) => {
+        const c = list[Number(el.dataset.i)];
+        if (c.type === 'slider') this._bindSlider(el, c);
+        else el.querySelector('button').addEventListener('click', () => this._pressControl(c));
+      });
+    }
+    box.querySelectorAll('.ctl').forEach((el) => {
+      const c = list[Number(el.dataset.i)], st = this._hass.states[c.entity];
+      el.querySelector('.nm').textContent = this._ctlName(c);
+      el.classList.toggle('na', !!c.entity && (!st || st.state === 'unavailable'));
+      if (c.type === 'slider') {
+        const s = this._slider(c), r = el.querySelector('input');
+        if (this._dragging === el) return;
+        r.min = s.min; r.max = s.max; r.step = s.step;
+        r.value = isNum(s.val) ? s.val : s.min;
+        el.querySelector('.val').textContent = isNum(s.val) ? `${this._fmt(s.val)}${s.unit ? ` ${s.unit}` : ''}` : '–';
+      } else if (c.type !== 'button') el.classList.toggle('off', !st || ['off', 'closed', 'unavailable', 'unknown', 'idle', 'standby', 'not_home', 'locked'].includes(st.state));
+    });
+  }
+
+  _bindSlider(el, c) {
+    const r = el.querySelector('input');
+    const show = () => { const s = this._slider(c); el.querySelector('.val').textContent = `${this._fmt(Number(r.value))}${s.unit ? ` ${s.unit}` : ''}`; };
+    r.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); this._dragging = el; });
+    r.addEventListener('input', show);
+    r.addEventListener('change', () => {
+      const [d, s, data] = this._slider(c).call(Number(r.value));
+      this._hass.callService(d, s, data, { entity_id: c.entity });
+      setTimeout(() => { if (this._dragging === el) this._dragging = null; this._updateControls(); }, 800);
+    });
+    r.addEventListener('blur', () => { if (this._dragging === el) this._dragging = null; });
+  }
+
+  _pressControl(c) {
+    const act = c.tap_action;
+    if (act) {
+      this.dispatchEvent(new CustomEvent('hass-action', { bubbles: true, composed: true, detail: { action: 'tap', config: { entity: c.entity, tap_action: typeof act === 'string' ? { action: act } : act } } }));
+      return;
+    }
+    if (!c.entity) return;
+    const d = c.entity.split('.')[0];
+    const svc = { button: ['button', 'press'], input_button: ['input_button', 'press'], script: ['script', 'turn_on'], scene: ['scene', 'turn_on'], automation: ['automation', 'trigger'], lock: null, cover: null }[d];
+    if (svc && c.type === 'button') this._hass.callService(svc[0], svc[1], {}, { entity_id: c.entity });
+    else if (d === 'lock') this._hass.callService('lock', this._hass.states[c.entity]?.state === 'locked' ? 'unlock' : 'lock', {}, { entity_id: c.entity });
+    else this._hass.callService('homeassistant', 'toggle', {}, { entity_id: c.entity });
   }
 
   _bindPointer() {
@@ -2848,6 +2949,7 @@ class NavetGraphCard extends HTMLElement {
     this._msg.textContent = this._series.length === 0 && !this._loadError ? tr('Lägg till en entitet i editorn', this._lang()) : has ? '' : L.nodata;
 
     this._checkAlert();
+    this._updateControls();
     this._renderEventStrip(type);
     const live = LIVE_TYPES.includes(type);
     this._canvas.hidden = !live;
@@ -2959,6 +3061,8 @@ h4{margin:16px 0 8px;font-size:13px}
 .row{display:flex;gap:8px;align-items:center}
 .btn{background:var(--primary-color);color:var(--text-primary-color,#fff);border-radius:8px;padding:8px 14px;white-space:nowrap}
 .hint{font-size:12px;color:var(--secondary-text-color);margin:6px 0}
+.place{position:relative;aspect-ratio:16/10;border:1px dashed var(--divider-color);border-radius:12px;margin:8px 0 12px;background:repeating-linear-gradient(0deg,transparent 0 24px,rgba(128,128,128,.12) 24px 25px),repeating-linear-gradient(90deg,transparent 0 24px,rgba(128,128,128,.12) 24px 25px);touch-action:none;overflow:hidden}
+.chip{position:absolute;transform:translate(-50%,-50%);background:var(--primary-color);color:var(--text-primary-color,#fff);border-radius:99px;padding:4px 10px;font-size:12px;cursor:grab;user-select:none;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
 `;
 const opts = (list) => list.map((o) => (Array.isArray(o) ? o : [o, o]));
 const PRESETS = [
@@ -2994,6 +3098,7 @@ class NavetGraphEditor extends HTMLElement {
     }
     this._c.entities = (this._c.entities || []).map((e) => (typeof e === 'string' ? { entity: e } : e));
     for (const k of ['tap_action', 'hold_action', 'double_tap_action']) if (typeof this._c[k] === 'string') this._c[k] = { action: this._c[k] };
+    for (const c of this._c.controls || []) if (typeof c.tap_action === 'string') c.tap_action = { action: c.tap_action };
     this._render();
   }
 
@@ -3054,7 +3159,54 @@ class NavetGraphEditor extends HTMLElement {
       ${this._field('Jämför med', 'compare', 'select', [['', 'Ingen'], ['previous', 'Föregående period'], ['24h', 'Dagen före'], ['7d', 'Veckan före'], ['365d', 'Året före']])}
       ${this._field('Språk', 'language', 'select', [['', 'Automatiskt'], ['sv', 'Svenska'], ['en', 'English']])}
       ${this._field('Värde i rubrik', 'header_value', 'select', [['', 'Aktuellt'], ['sum', 'Summa'], ['avg', 'Medel'], ['min', 'Min'], ['max', 'Max']])}
-    </div>${this._typeOptions(c.chart_type)}${this._actionFields()}`;
+    </div>${this._typeOptions(c.chart_type)}${this._actionFields()}${this._controlFields()}`;
+  }
+
+  _controlFields() {
+    const list = this._c.controls || [];
+    const rows = list.map((v, i) => `<div class="ent"><div class="body" style="padding-top:10px"><div class="grid">
+      ${this._field('Typ', `controls.${i}.type`, 'select', [['toggle', 'På/av-knapp'], ['slider', 'Reglage'], ['button', 'Knapp']])}
+      ${this._field('Entitet', `controls.${i}.entity`, 'text', true)}${this._field('Namn', `controls.${i}.name`)}
+      ${this._field('Vågrätt läge (0–100 %)', `controls.${i}.x`, 'number', null, '50')}${this._field('Lodrätt läge (0–100 %)', `controls.${i}.y`, 'number', null, '90')}
+      ${v.type === 'slider' ? this._field('Bredd (%)', `controls.${i}.width`, 'number', null, '50') + this._field('Lägsta', `controls.${i}.min`, 'number') + this._field('Högsta', `controls.${i}.max`, 'number') + this._field('Steg', `controls.${i}.step`, 'number') : ''}
+      ${v.type === 'button' ? this._field('Ikon (mdi:…)', `controls.${i}.icon`) + this._buttonAction(v, i) : ''}
+      <label>&nbsp;<button class="btn" data-delctl="${i}">Ta bort</button></label></div></div></div>`).join('');
+    const chips = list.map((v, i) => `<div class="chip" data-chip="${i}" style="left:${clamp(toNum(v.x) ?? 50, 0, 100)}%;top:${clamp(toNum(v.y) ?? 90, 0, 100)}%${v.type === 'slider' ? `;width:${clamp(toNum(v.width) ?? 50, 15, 100)}%` : ''}">${{ toggle: '◐', slider: '↔', button: '●' }[v.type || 'toggle']} ${esc(v.name || v.entity || i + 1)}</div>`).join('');
+    return `<h4>Kontroller</h4><p class="hint">Lägg på/av-knappar, reglage och knappar ovanpå diagrammet. Dra dem på ytan nedan för att placera dem, eller skriv in procent. Ytan är ungefärlig, kontrollera i kortet.</p>
+      ${list.length ? `<div class="place" id="place">${chips}</div>` : ''}${rows}<button class="btn" id="addctl">Lägg till kontroll</button>`;
+  }
+
+  /* åtgärd för en knapp utan JSON */
+  _buttonAction(v, i) {
+    const key = `controls.${i}.tap_action`, act = v.tap_action?.action ?? '';
+    const sel = this._field('Åtgärd', `${key}.action`, 'select', [['', 'Automatiskt (efter entitet)'], ['perform-action', 'Anropa tjänst'], ['toggle', 'Slå av/på'], ['more-info', 'Mer information'], ['navigate', 'Gå till en vy'], ['url', 'Öppna länk'], ['none', 'Inget']]);
+    let more = '';
+    if (act === 'perform-action') more = this._field('Tjänst', `${key}.perform_action`, 'text', null, 'script.turn_on') + this._field('Mål (entitet)', `${key}.target.entity_id`, 'text', true) + this._field('Data (JSON)', `${key}.data`, 'json', null, '{"value":50}');
+    else if (act === 'toggle' || act === 'more-info') more = this._field('Entitet', `${key}.entity`, 'text', true);
+    else if (act === 'navigate') more = this._field('Sökväg', `${key}.navigation_path`, 'text', null, '/lovelace/energi');
+    else if (act === 'url') more = this._field('Länk', `${key}.url_path`, 'text', null, 'https://…');
+    return sel + more + (act && act !== 'none' ? this._field('Be om bekräftelse', `${key}.confirmation`, 'check') : '');
+  }
+
+  _bindPlacement() {
+    const box = this.shadowRoot.querySelector('#place');
+    if (!box) return;
+    box.querySelectorAll('.chip').forEach((chip) => {
+      const i = Number(chip.dataset.chip);
+      chip.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        chip.setPointerCapture(ev.pointerId);
+        const move = (e) => {
+          const r = box.getBoundingClientRect();
+          const x = Math.round(clamp(((e.clientX - r.left) / r.width) * 100, 0, 100)), y = Math.round(clamp(((e.clientY - r.top) / r.height) * 100, 0, 100));
+          chip.style.left = `${x}%`; chip.style.top = `${y}%`;
+          this._set(`controls.${i}.x`, x); this._set(`controls.${i}.y`, y);
+          for (const [k, v] of [['x', x], ['y', y]]) { const f = this.shadowRoot.querySelector(`[data-p="controls.${i}.${k}"]`); if (f) f.value = v; }
+        };
+        const done = () => { chip.removeEventListener('pointermove', move); chip.removeEventListener('pointerup', done); chip.removeEventListener('pointercancel', done); this._emit(false); };
+        chip.addEventListener('pointermove', move); chip.addEventListener('pointerup', done); chip.addEventListener('pointercancel', done);
+      });
+    });
   }
 
   _actionFields() {
@@ -3159,6 +3311,7 @@ class NavetGraphEditor extends HTMLElement {
       <datalist id="ids">${Object.keys(this._hass?.states || {}).sort().map((id) => `<option value="${esc(id)}">${esc(this._hass.states[id].attributes.friendly_name || '')}</option>`).join('')}</datalist>`;
     translateDom(this.shadowRoot, this._lang);
     this._bindVisual();
+    this._bindPlacement();
     const all = (q, fn) => this.shadowRoot.querySelectorAll(q).forEach((el) => fn(el));
     const click = (q, fn) => all(q, (el) => el.addEventListener('click', () => fn(el)));
 
@@ -3179,6 +3332,8 @@ class NavetGraphEditor extends HTMLElement {
       t.push({ value: t.length ? Number(t[t.length - 1].value) + 10 : 0, color: ['#22c55e', '#eab308', '#ef4444', '#a855f7'][t.length % 4] });
       this._emit(true);
     });
+    click('#addctl', () => { this._c.controls = [...(this._c.controls || []), { type: 'toggle', entity: '', x: 50, y: 90 }]; this._emit(true); });
+    click('[data-delctl]', (el) => { this._c.controls.splice(Number(el.dataset.delctl), 1); if (!this._c.controls.length) delete this._c.controls; this._emit(true); });
     click('#addev', () => { this._c.events = [...(this._c.events || []), { entity: '' }]; this._emit(true); });
     click('[data-delev]', (el) => { this._c.events.splice(Number(el.dataset.delev), 1); if (!this._c.events.length) delete this._c.events; this._emit(true); });
     click('#addbtn', () => {
@@ -3193,7 +3348,7 @@ class NavetGraphEditor extends HTMLElement {
       const [, conf, series] = PRESETS[Number(el.dataset.preset)];
       const { type, entities } = this._c;
       /* behåll kortets placering och synlighet */
-      const keep = Object.fromEntries(['grid_options', 'layout_options', 'view_layout', 'visibility', 'card_mod', 'tap_action', 'hold_action', 'double_tap_action', 'zoom', 'zoom_wheel', 'events', 'events_hours', 'currency', 'visual', 'alert_above', 'alert_below', 'motion', 'rpm_min', 'rpm_max', 'spin_reverse', 'anim_speed', 'anim_strength', 'anim_bubbles', 'anim_response'].filter((k) => this._c[k] !== undefined).map((k) => [k, this._c[k]]));
+      const keep = Object.fromEntries(['grid_options', 'layout_options', 'view_layout', 'visibility', 'card_mod', 'controls', 'tap_action', 'hold_action', 'double_tap_action', 'zoom', 'zoom_wheel', 'events', 'events_hours', 'currency', 'visual', 'alert_above', 'alert_below', 'motion', 'rpm_min', 'rpm_max', 'spin_reverse', 'anim_speed', 'anim_strength', 'anim_bubbles', 'anim_response'].filter((k) => this._c[k] !== undefined).map((k) => [k, this._c[k]]));
       const list = entities.length ? entities : [{}];
       const language = this._c.language;
       this._c = { type, ...keep, ...(language ? { language } : {}), ...clone(conf), entities: list.map((e) => {
@@ -3218,7 +3373,9 @@ class NavetGraphEditor extends HTMLElement {
       this._set(el.dataset.p, v);
       const action = el.dataset.p.match(/^(\w+_action)\.action$/)?.[1];
       if (action && !v) delete this._c[action];
-      this._emit(!!action);
+      const ctlAct = /^controls\.\d+\.tap_action\.action$/.test(el.dataset.p);
+      if (ctlAct && !v) { const [, n] = el.dataset.p.split('.'); delete this._c.controls[n].tap_action; }
+      this._emit(!!action || ctlAct || /^controls\.\d+\.type$/.test(el.dataset.p));
     }));
   }
 }
@@ -4010,6 +4167,24 @@ ${gCode(`events:
 <li>Tryck på förklaringen för att dölja eller visa en serie.</li>
 <li>Menyn ⋮: uppdatera, exportera CSV, spara som bild, helskärm.</li>
 </ul>`],
+    ['Kontroller: knappar och reglage', `
+<p>Lägg på/av-knappar, reglage och knappar <b>ovanpå diagrammet</b>, på alla korttyper. Läget anges i procent av ytan (<code>x</code> från vänster, <code>y</code> uppifrån). Ställ in under <b>Diagram → Kontroller</b>: <b>dra</b> kontrollerna på ytan för att placera dem och välj åtgärd för knappar i rullgardiner.</p>
+${gTable(['Typ', 'Fungerar med'], [
+      ['toggle', 'Lampor, brytare, fläktar, lås, input_boolean med mera. Visar läget.'], ['slider', 'input_number, number, light (ljusstyrka), fan (hastighet), cover (läge), media_player (volym), climate (temperatur)'], ['button', 'button, script, scene, automation, eller valfri åtgärd med <code>tap_action</code>'],
+    ])}
+${gCode(`type: custom:navet-graph-card
+chart_type: picture
+entities: [sensor.effekt]
+visual: {mode: spin, src: /api/image/serve/abc/original}
+controls:
+  - {type: toggle, entity: switch.flakt, x: 85, y: 12}
+  - {type: slider, entity: fan.vardagsrum, x: 50, y: 92, width: 60}
+  - type: button
+    name: Boost
+    x: 15
+    y: 12
+    tap_action: {action: perform-action, perform_action: script.boost}`)}
+<p>Reglaget skickar värdet när du släpper det. Gränserna hämtas från entiteten men kan ändras med <code>min</code>, <code>max</code> och <code>step</code>.</p>`],
     ['Tryckåtgärder och card-mod', `
 <p>Ställ in under fliken <b>Diagram</b> → <b>Åtgärder och zoom</b>, eller i YAML som i Home Assistants egna kort. Bekräftelse och <code>perform-action</code> fungerar i YAML.</p>
 ${gCode(`tap_action: {action: more-info}
@@ -4226,6 +4401,24 @@ ${gCode(`events:
 <li>Tap the legend to hide or show a series.</li>
 <li>Menu ⋮: refresh, export CSV, save as image, fullscreen.</li>
 </ul>`],
+    ['Controls: buttons and sliders', `
+<p>Place on/off switches, sliders and buttons <b>on top of the chart</b>, on every card type. Position is in percent of the area (<code>x</code> from the left, <code>y</code> from the top). Set them on <b>Chart → Controls</b>: <b>drag</b> the controls on the area to place them and pick a button action from dropdowns.</p>
+${gTable(['Type', 'Works with'], [
+      ['toggle', 'Lights, switches, fans, locks, input_boolean and more. Shows the state.'], ['slider', 'input_number, number, light (brightness), fan (speed), cover (position), media_player (volume), climate (temperature)'], ['button', 'button, script, scene, automation, or any action with <code>tap_action</code>'],
+    ])}
+${gCode(`type: custom:navet-graph-card
+chart_type: picture
+entities: [sensor.power]
+visual: {mode: spin, src: /api/image/serve/abc/original}
+controls:
+  - {type: toggle, entity: switch.fan, x: 85, y: 12}
+  - {type: slider, entity: fan.living_room, x: 50, y: 92, width: 60}
+  - type: button
+    name: Boost
+    x: 15
+    y: 12
+    tap_action: {action: perform-action, perform_action: script.boost}`)}
+<p>The slider sends its value when you let go. Limits come from the entity but can be changed with <code>min</code>, <code>max</code> and <code>step</code>.</p>`],
     ['Tap actions and card-mod', `
 <p>Set them on the <b>Chart</b> tab → <b>Actions and zoom</b>, or in YAML as in the built-in Home Assistant cards. Confirmation and <code>perform-action</code> work in YAML.</p>
 ${gCode(`tap_action: {action: more-info}
